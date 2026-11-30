@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+:root {
+  --color-primary: #171717;
+  --color-on-primary: #ffffff;
+  --color-primary-hover: #333333;
+  --color-ink: #171717;
+  --color-body: #4d4d4d;
+  --color-mute: #8f8f8f;
+  --color-faint: #a1a1a1;
+  --color-hairline: #ebebeb;
+  --color-hairline-soft: #f2f2f2;
+  --color-hairline-strong: #d4d4d4;
+  --color-canvas: #fafafa;
+  --color-canvas-elevated: #ffffff;
+  --color-link: #0070f3;
+  --color-link-deep: #0761d1;
+  --color-link-soft: #d3e5ff;
+  --color-error: #ee0000;
+  --color-error-deep: #c50000;
+  --color-error-soft: #fef2f2;
+  --color-warning: #f5a623;
+  --color-warning-soft: #ffefcf;
+  --color-warning-deep: #ab570a;
+  color-scheme: light;
+}
+
+html.dark {
+  --color-primary: #ededed;
+  --color-on-primary: #0a0a0a;
+  --color-primary-hover: #d4d4d4;
+  --color-ink: #ededed;
+  --color-body: #a3a3a3;
+  --color-mute: #888888;
+  --color-faint: #737373;
+  --color-hairline: #262626;
+  --color-hairline-soft: #191919;
+  --color-hairline-strong: #3a3a3a;
+  --color-canvas: #000000;
+  --color-canvas-elevated: #111111;
+  --color-link: #3b9eff;
+  --color-link-deep: #60a5fa;
+  --color-link-soft: #0c2240;
+  --color-error: #ff4d4d;
+  --color-error-deep: #fca5a5;
+  --color-error-soft: #2a0b0e;
+  --color-warning: #f5a623;
+  --color-warning-soft: #2b1e06;
+  --color-warning-deep: #fbbf24;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--color-canvas);
+  --color-foreground: var(--color-ink);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+}
+
+.arete-hero-mesh {
+  background-image:
+    radial-gradient(at 15% 20%, rgba(0, 124, 240, 0.14) 0px, transparent 55%),
+    radial-gradient(at 50% 10%, rgba(121, 40, 202, 0.12) 0px, transparent 50%),
+    radial-gradient(at 85% 25%, rgba(255, 0, 128, 0.10) 0px, transparent 52%),
+    radial-gradient(at 70% 80%, rgba(249, 203, 40, 0.12) 0px, transparent 55%),
+    radial-gradient(at 25% 75%, rgba(0, 223, 216, 0.12) 0px, transparent 55%);
+}
+
+html.dark .arete-hero-mesh {
+  background-image:
+    radial-gradient(at 15% 20%, rgba(0, 124, 240, 0.18) 0px, transparent 55%),
+    radial-gradient(at 50% 10%, rgba(121, 40, 202, 0.18) 0px, transparent 50%),
+    radial-gradient(at 85% 25%, rgba(255, 0, 128, 0.12) 0px, transparent 52%),
+    radial-gradient(at 70% 80%, rgba(249, 203, 40, 0.08) 0px, transparent 55%),
+    radial-gradient(at 25% 75%, rgba(0, 223, 216, 0.12) 0px, transparent 55%);
+}

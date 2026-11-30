@@ -1,0 +1,27 @@
+{
+  "name": "arete-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Arete — Mobile-first AI learning intelligence platform",
+  "workspaces": [
+    "packages/*",
+    "apps/web",
+    "apps/mobile"
+  ],
+  "scripts": {
+    "typecheck:shared": "npm --workspace @arete/shared run typecheck",
+    "build:shared": "npm --workspace @arete/shared run build",
+    "dev:web": "npm --workspace @arete/web run dev",
+    "build:web": "npm --workspace @arete/web run build",
+    "typecheck:web": "npm --workspace @arete/web run typecheck",
+    "lint:web": "npm --workspace @arete/web run lint",
+    "dev:mobile": "npm --workspace @arete/mobile run start",
+    "typecheck:mobile": "npm --workspace @arete/mobile run typecheck",
+    "typecheck": "npm run typecheck:shared && npm run typecheck:web && npm run typecheck:mobile",
+    "dev:ai": "cd services/ai-processor && uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+    "test:ai": "cd services/ai-processor && uv run pytest"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
