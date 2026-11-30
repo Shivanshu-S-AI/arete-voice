@@ -1,11 +1,15 @@
+import { createRequire } from "node:module";
 import type { NextConfig } from "next";
+
+const require = createRequire(import.meta.url);
+const tailwindTurbopackLoader = require.resolve("@tailwindcss/turbopack");
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@arete/shared"],
   turbopack: {
     rules: {
       "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
+        loaders: [tailwindTurbopackLoader],
         as: "*.css",
       },
     },
