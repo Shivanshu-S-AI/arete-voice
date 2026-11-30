@@ -56,6 +56,18 @@ function buildExpoEnv() {
 fs.rmSync(outputDir, { recursive: true, force: true });
 fs.mkdirSync(outputDir, { recursive: true });
 
+const hasExpoInstalled =
+  fs.existsSync(path.join(repoRoot, "node_modules", "expo", "package.json")) ||
+  fs.existsSync(path.join(mobileDir, "node_modules", "expo", "package.json"));
+
+if (!hasExpoInstalled) {
+  console.log("[build_student_web] Installing workspace dependencies at repo root...");
+  execFileSync("npm", ["install", "--no-audit", "--no-fund"], {
+    cwd: repoRoot,
+    stdio: "inherit",
+  });
+}
+
 console.log("[build_student_web] Building @arete/shared...");
 execFileSync("npm", ["--workspace", "@arete/shared", "run", "build"], {
   cwd: repoRoot,
