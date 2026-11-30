@@ -1,4 +1,4 @@
-import type { LanguagePreference, UserRole } from './auth';
+import type { LanguagePreference, UserRole } from './auth.js';
 import type {
   AssessmentEvidence,
   Chapter,
@@ -37,7 +37,7 @@ import type {
   Topic,
   TopicPrerequisite,
   VoiceSession,
-} from './domain';
+} from './domain.js';
 
 export interface ApiError {
   code: string;

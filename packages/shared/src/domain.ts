@@ -1,4 +1,4 @@
-import type { LanguagePreference, MembershipStatus, UserRole } from './auth';
+import type { LanguagePreference, MembershipStatus, UserRole } from './auth.js';
 
 export type CourseStatus = 'draft' | 'published' | 'archived';
 export type EnrollmentStatus = 'active' | 'completed' | 'dropped';
