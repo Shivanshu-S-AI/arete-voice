@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { hasPermission, type AuthContext, type Permission, type UserRole } from '@arete/shared';
-import { getWebPublicEnv } from '@/lib/env';
+import { getWebServerAiApiUrl } from '@/lib/env';
 import { getSupabaseServerClient } from '@/lib/supabase/server';
 
 const DEV_COOKIE_NAME = 'arete_dev_token';
@@ -56,9 +56,9 @@ export async function getServerAuthContext(): Promise<{
     return { configured: false, localDevMode: true, actor: null };
   }
 
-  const env = getWebPublicEnv();
+  const aiBaseUrl = getWebServerAiApiUrl();
   try {
-    const res = await fetch(`${env.aiApiUrl.replace(/\/$/, '')}/api/v1/auth/me`, {
+    const res = await fetch(`${aiBaseUrl}/api/v1/auth/me`, {
       headers: { Authorization: `Bearer ${devToken}` },
       cache: 'no-store',
     });

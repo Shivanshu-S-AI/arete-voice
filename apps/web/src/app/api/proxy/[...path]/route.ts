@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { getWebPublicEnv } from '@/lib/env';
+import { getWebServerAiApiUrl } from '@/lib/env';
 import { getSupabaseServerClient } from '@/lib/supabase/server';
 
 const DEV_COOKIE_NAME = 'arete_dev_token';
@@ -33,9 +33,9 @@ async function handleProxy(
     );
   }
 
-  const env = getWebPublicEnv();
+  const upstreamBaseUrl = getWebServerAiApiUrl();
   const url = new URL(request.url);
-  const targetUrl = `${env.aiApiUrl.replace(/\/$/, '')}/api/v1/${path.join('/')}${url.search}`;
+  const targetUrl = `${upstreamBaseUrl}/api/v1/${path.join('/')}${url.search}`;
 
   const headers = new Headers();
   headers.set('Authorization', `Bearer ${token}`);

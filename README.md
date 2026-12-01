@@ -13,7 +13,19 @@ Mobile-first AI learning intelligence platform connecting institutional curricul
 - `artifacts/screenshots` — Phase-by-phase UI verification screenshots
 - `PROJECT_STATUS.md` — Single source of truth for implementation progress, tests, and system coherence
 
-## Quick Start (Phase 1)
+## Quick Start (Docker Compose — Zero Config)
+
+Run the full unified frontend (Faculty Portal + Student Web Voice Tutor on `http://localhost:3000`) and FastAPI AI & Document Processor (`http://localhost:8000`) with zero `.env` or API keys required (uses built-in local fallbacks when keys are unset):
+
+```bash
+docker compose up --build
+```
+
+Then open **<http://localhost:3000>** (or **<http://localhost:3000/student/voice>** for the Student Voice Tutor). Copy `.env.example` to `.env` if you want to supply live Supabase, Sarvam AI, or LLM API keys.
+
+See [`DEPLOY.md`](./DEPLOY.md) for cloud deployment details.
+
+## Quick Start (Local Dev)
 
 1. Copy `.env.example` values into `apps/web/.env.local`, `apps/mobile/.env`, and `services/ai-processor/.env` as needed.
 2. Install JS workspace dependencies:

@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { ServiceHealthResponse } from '@arete/shared';
-import { getWebPublicEnv } from '@/lib/env';
+import { getWebPublicEnv, getWebServerAiApiUrl } from '@/lib/env';
 
 export async function GET() {
   const env = getWebPublicEnv();
+  const upstreamBaseUrl = getWebServerAiApiUrl();
 
   let aiProcessorStatus: 'reachable' | 'unreachable' = 'unreachable';
   let aiProcessorHealth: ServiceHealthResponse | null = null;
@@ -11,7 +12,7 @@ export async function GET() {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 1500);
-    const res = await fetch(`${env.aiApiUrl.replace(/\/$/, '')}/api/v1/health`, {
+    const res = await fetch(`${upstreamBaseUrl}/api/v1/health`, {
       signal: controller.signal,
       cache: 'no-store',
     });

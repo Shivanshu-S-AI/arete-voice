@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { getWebPublicEnv } from '@/lib/env';
+import { getWebPublicEnv, getWebServerAiApiUrl } from '@/lib/env';
 
 const DEV_COOKIE_NAME = 'arete_dev_token';
 
@@ -11,9 +11,9 @@ export async function GET() {
     return NextResponse.json({ ok: true, data: null, error: null });
   }
 
-  const env = getWebPublicEnv();
+  const aiBaseUrl = getWebServerAiApiUrl();
   try {
-    const res = await fetch(`${env.aiApiUrl.replace(/\/$/, '')}/api/v1/auth/me`, {
+    const res = await fetch(`${aiBaseUrl}/api/v1/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
@@ -40,8 +40,9 @@ export async function POST(request: Request) {
     );
   }
 
+  const aiBaseUrl = getWebServerAiApiUrl();
   const body = (await request.json()) as { persona?: string };
-  const upstream = await fetch(`${env.aiApiUrl.replace(/\/$/, '')}/api/v1/dev-auth/token`, {
+  const upstream = await fetch(`${aiBaseUrl}/api/v1/dev-auth/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ persona: body.persona ?? 'faculty-a' }),

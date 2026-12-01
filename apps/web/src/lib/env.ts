@@ -30,3 +30,10 @@ export function getWebPublicEnv(): WebPublicEnv {
       !supabaseAnonKey.includes('your-supabase-anon-key'),
   };
 }
+
+/** Resolve the AI processor base URL for server-side Next.js calls (supports Docker internal DNS). */
+export function getWebServerAiApiUrl(): string {
+  const internalUrl = process.env.AI_API_INTERNAL_URL?.trim();
+  const baseUrl = internalUrl || getWebPublicEnv().aiApiUrl;
+  return baseUrl.replace(/\/$/, '');
+}

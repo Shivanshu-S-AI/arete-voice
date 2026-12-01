@@ -1,0 +1,45 @@
+services:
+  ai-processor:
+    build:
+      context: ./services/ai-processor
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      PORT: "8000"
+      AI_PROCESSOR_ENV: "${AI_PROCESSOR_ENV:-development}"
+      AI_PROCESSOR_CORS_ALLOW_ANY_ORIGIN: "true"
+      DEV_LOCAL_FALLBACK: "${DEV_LOCAL_FALLBACK:-true}"
+      DEV_AUTH_FALLBACK: "${DEV_AUTH_FALLBACK:-true}"
+      SUPABASE_URL: "${SUPABASE_URL:-}"
+      SUPABASE_ANON_KEY: "${SUPABASE_ANON_KEY:-}"
+      SUPABASE_SERVICE_ROLE_KEY: "${SUPABASE_SERVICE_ROLE_KEY:-}"
+      SUPABASE_JWT_SECRET: "${SUPABASE_JWT_SECRET:-}"
+      SARVAM_API_KEY: "${SARVAM_API_KEY:-}"
+      LLM_PROVIDER: "${LLM_PROVIDER:-dev_fallback}"
+      LLM_BASE_URL: "${LLM_BASE_URL:-}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"
+      LLM_MODEL: "${LLM_MODEL:-gpt-4o-mini}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      AI_API_INTERNAL_URL: "http://ai-processor:8000"
+      NEXT_PUBLIC_SUPABASE_URL: "${NEXT_PUBLIC_SUPABASE_URL:-}"
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}"
+      NEXT_PUBLIC_AI_API_URL: "${NEXT_PUBLIC_AI_API_URL:-http://127.0.0.1:8000}"
+      NEXT_PUBLIC_STUDENT_APP_URL: "${NEXT_PUBLIC_STUDENT_APP_URL:-/student}"
+      NEXT_PUBLIC_APP_ENV: "${NEXT_PUBLIC_APP_ENV:-development}"
+    depends_on:
+      ai-processor:
+        condition: service_healthy
