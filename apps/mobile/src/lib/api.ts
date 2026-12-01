@@ -31,7 +31,7 @@ import type {
 } from '@arete/shared';
 import { Platform } from 'react-native';
 import { getMobilePublicEnv } from '@/src/lib/env';
-import { getSupabaseMobileClient } from '@/src/lib/supabase';
+import { DEV_TOKEN_STORAGE_KEY, getSupabaseMobileClient, mobileAuthStorage } from '@/src/lib/supabase';
 
 export class MobileApiError extends Error {
   status: number;
@@ -47,7 +47,11 @@ export class MobileApiError extends Error {
 async function getBearerToken(): Promise<string> {
   const supabase = getSupabaseMobileClient();
   if (!supabase) {
-    throw new MobileApiError('Supabase Auth is not configured.', 503, 'SUPABASE_UNCONFIGURED');
+    const devToken = await mobileAuthStorage.getItem(DEV_TOKEN_STORAGE_KEY);
+    if (!devToken) {
+      throw new MobileApiError('Please sign in to continue.', 401, 'UNAUTHORIZED');
+    }
+    return devToken;
   }
   const {
     data: { session },

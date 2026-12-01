@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node ../../scripts/build_student_web.mjs --if-missing && next dev",
     "dev:unified": "npm run build:student && next dev",
     "build:student": "node ../../scripts/build_student_web.mjs",
     "build": "npm run build:student && next build",

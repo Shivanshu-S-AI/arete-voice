@@ -147,13 +147,15 @@ function LoginForm() {
     }
   }
 
-  function redirectStudentApp(accessToken?: string, refreshToken?: string) {
+  function redirectStudentApp(accessToken?: string, refreshToken?: string, devAccessToken?: string) {
     const base = env.studentAppUrl.replace(/\/$/, '');
-    const targetUrl =
-      accessToken && refreshToken
-        ? `${base}/#arete_at=${encodeURIComponent(accessToken)}&arete_rt=${encodeURIComponent(refreshToken)}`
-        : base;
-    window.location.href = targetUrl;
+    let targetUrl = base;
+    if (accessToken && refreshToken) {
+      targetUrl = `${base}/#arete_at=${encodeURIComponent(accessToken)}&arete_rt=${encodeURIComponent(refreshToken)}`;
+    } else if (devAccessToken) {
+      targetUrl = `${base}/#arete_dev_at=${encodeURIComponent(devAccessToken)}`;
+    }
+    window.location.assign(targetUrl);
   }
 
   async function linkStudentInstitution(accessToken: string, rawCode: string) {
@@ -207,18 +209,15 @@ function LoginForm() {
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      if (portal === 'student') {
-        redirectStudentApp();
-        return;
-      }
-
-      // Local fallback session when Supabase env vars are absent
+      // Local dev fallback session when Supabase env vars are absent
       setSubmitting(true);
       try {
         const persona =
-          institutionRole === 'admin'
-            ? DEMO_CREDENTIALS.admin.devPersona
-            : DEMO_CREDENTIALS.teacher.devPersona;
+          portal === 'student'
+            ? DEMO_CREDENTIALS.student.devPersona
+            : institutionRole === 'admin'
+              ? DEMO_CREDENTIALS.admin.devPersona
+              : DEMO_CREDENTIALS.teacher.devPersona;
         const res = await fetch('/api/dev-session', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -227,6 +226,11 @@ function LoginForm() {
         const json = await res.json();
         if (!res.ok || !json?.ok) {
           throw new Error(json?.error?.message ?? 'Failed to start local session.');
+        }
+        if (portal === 'student') {
+          setSuccessMessage('Signed in. Opening Student App...');
+          redirectStudentApp(undefined, undefined, json.data?.accessToken);
+          return;
         }
         setSuccessMessage('Signed in. Opening dashboard...');
         router.push('/dashboard');

@@ -46,6 +46,10 @@ class AreteRepository(ABC):
     @abstractmethod
     async def ensure_profile(self, user_id: str, email: str, full_name: str | None = None) -> None: ...
 
+    async def seed_local_demo_curriculum_if_empty(self) -> None:
+        """Optional local SQLite seed hook for zero-config Docker/dev runs."""
+        return
+
     @abstractmethod
     async def list_user_institutions(self, user_id: str) -> list[dict[str, Any]]: ...
 
@@ -699,6 +703,148 @@ class LocalDevRepository(AreteRepository):
             self._conn.execute(
                 "INSERT OR IGNORE INTO profiles (id, full_name, email, created_at) VALUES (?, ?, ?, ?)",
                 (user_id, full_name, email, _now_iso()),
+            )
+            self._conn.commit()
+
+    async def seed_local_demo_curriculum_if_empty(self) -> None:
+        """Seed Grade 9 Physics (PHYS101) demo data into empty LocalDev SQLite DB."""
+        now = _now_iso()
+        with self._lock:
+            existing = self._conn.execute("SELECT COUNT(*) AS cnt FROM institutions").fetchone()
+            if existing and int(existing["cnt"]) > 0:
+                return
+
+            demo_profiles = [
+                ("11111111-1111-4111-8111-111111111111", "Dr. Asha Verma", "faculty.alpha@arete.local", 0),
+                ("33333333-3333-4333-8333-333333333333", "Dean Meera Iyer", "admin.alpha@arete.local", 0),
+                ("44444444-4444-4444-8444-444444444444", "Aarav Sharma", "student@arete.local", 1),
+            ]
+            for uid, fname, uemail, onboarded in demo_profiles:
+                self._conn.execute(
+                    """
+                    INSERT OR IGNORE INTO profiles
+                      (id, full_name, email, preferred_language, onboarding_completed, created_at, updated_at)
+                    VALUES (?, ?, ?, 'en', ?, ?, ?)
+                    """,
+                    (uid, fname, uemail, onboarded, now, now),
+                )
+
+            inst_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+            course_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+            subj_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+            chap_id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+            topic_id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+
+            self._conn.execute(
+                """
+                INSERT INTO institutions (id, name, slug, code, domain, settings, created_at, updated_at)
+                VALUES (?, 'Arete Demo Institute', 'arete-demo-institute', 'ARETE-DEMO', 'arete.local', '{}', ?, ?)
+                """,
+                (inst_id, now, now),
+            )
+            for mem_id, uid, role in [
+                ("11111111-aaaa-4111-8111-111111111111", "11111111-1111-4111-8111-111111111111", "faculty"),
+                ("33333333-aaaa-4333-8333-333333333333", "33333333-3333-4333-8333-333333333333", "institution_admin"),
+                ("44444444-aaaa-4444-8444-444444444444", "44444444-4444-4444-8444-444444444444", "student"),
+            ]:
+                self._conn.execute(
+                    """
+                    INSERT INTO institution_memberships (id, institution_id, user_id, role, status, created_at)
+                    VALUES (?, ?, ?, ?, 'active', ?)
+                    """,
+                    (mem_id, inst_id, uid, role, now),
+                )
+
+            self._conn.execute(
+                """
+                INSERT INTO courses
+                  (id, institution_id, code, title, description, academic_term, status, created_by, published_at, created_at, updated_at)
+                VALUES (?, ?, 'PHYS101', 'Grade 9 Physics: Force & Motion',
+                        'Newton''s Laws of Motion, inertia, force, acceleration, and action-reaction pairs.',
+                        'Fall 2026', 'published', '11111111-1111-4111-8111-111111111111', ?, ?, ?)
+                """,
+                (course_id, inst_id, now, now, now),
+            )
+            self._conn.execute(
+                "INSERT INTO course_instructors (id, course_id, user_id, is_primary) VALUES (?, ?, ?, 1)",
+                ("bbbbbbbb-1111-4bbb-8bbb-bbbbbbbbbbbb", course_id, "11111111-1111-4111-8111-111111111111"),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO subjects (id, course_id, title, description, sort_order, review_status, source_pages, created_at, updated_at)
+                VALUES (?, ?, 'Physics — Grade 9', 'Foundational mechanics: force, inertia, mass, and motion.', 0, 'published', '[]', ?, ?)
+                """,
+                (subj_id, course_id, now, now),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO chapters (id, subject_id, course_id, title, description, sort_order, review_status, source_pages, created_at, updated_at)
+                VALUES (?, ?, ?, 'Chapter 1: Force and Laws of Motion', 'Core Grade 9 physics laws of motion.', 0, 'published', '[]', ?, ?)
+                """,
+                (chap_id, subj_id, course_id, now, now),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO topics (id, subject_id, chapter_id, course_id, title, summary, sort_order, estimated_minutes, review_status, source_pages, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'Newton''s Laws of Motion & Inertia',
+                        'Why objects keep moving or stay at rest, F = m * a, and action-reaction pairs.',
+                        0, 15, 'published', '[]', ?, ?)
+                """,
+                (topic_id, subj_id, chap_id, course_id, now, now),
+            )
+
+            objectives = [
+                (
+                    "f1111111-1111-4111-8111-111111111111",
+                    "LO-1",
+                    "Explain inertia and why passengers lean forward when a moving bus stops suddenly.",
+                    "Understand",
+                    ["Inertia", "Mass", "First Law of Motion", "Rest and motion"],
+                    ["Thinking an object needs a constant push to keep moving at steady speed"],
+                    0,
+                ),
+                (
+                    "f2222222-2222-4222-8222-222222222222",
+                    "LO-2",
+                    "Compare how mass changes acceleration when the same force pushes light vs heavy objects.",
+                    "Apply",
+                    ["Second Law", "Force = mass * acceleration", "Net force"],
+                    ["Confusing mass and weight or assuming heavier objects always accelerate faster"],
+                    1,
+                ),
+                (
+                    "f3333333-3333-4333-8333-333333333333",
+                    "LO-3",
+                    "Identify equal and opposite action-reaction force pairs acting on two different bodies.",
+                    "Analyze",
+                    ["Third Law", "Action-reaction pair", "Two different bodies"],
+                    ["Thinking action and reaction forces cancel out on the same object"],
+                    2,
+                ),
+            ]
+            for oid, code, stmt, bloom, kcs, mis, idx in objectives:
+                self._conn.execute(
+                    """
+                    INSERT INTO learning_objectives
+                      (id, topic_id, course_id, code, statement, bloom_level, key_concepts, common_misconceptions, assessment_criteria, sort_order, review_status, source_pages, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, 'published', '[]', ?, ?)
+                    """,
+                    (oid, topic_id, course_id, code, stmt, bloom, json.dumps(kcs), json.dumps(mis), idx, now, now),
+                )
+
+            self._conn.execute(
+                """
+                INSERT INTO course_enrollment_codes (id, institution_id, course_id, code, created_by, is_active, created_at, updated_at)
+                VALUES (?, ?, ?, 'DEMO-2026', '11111111-1111-4111-8111-111111111111', 1, ?, ?)
+                """,
+                ("c0de2026-0000-4000-8000-000000000001", inst_id, course_id, now, now),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO course_enrollments (id, course_id, student_id, status, enrolled_at, updated_at)
+                VALUES (?, ?, '44444444-4444-4444-8444-444444444444', 'active', ?, ?)
+                """,
+                ("e1111111-1111-4111-8111-111111111111", course_id, now, now),
             )
             self._conn.commit()
 

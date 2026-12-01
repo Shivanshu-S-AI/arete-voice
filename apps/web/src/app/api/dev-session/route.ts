@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   const upstream = await fetch(`${aiBaseUrl}/api/v1/dev-auth/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ persona: body.persona ?? 'faculty-a' }),
+    body: JSON.stringify({ persona: body.persona ?? 'faculty-a', seedDemo: true }),
     cache: 'no-store',
   });
   const json = await upstream.json();
@@ -56,6 +56,7 @@ export async function POST(request: Request) {
   const response = NextResponse.json({
     ok: true,
     data: {
+      accessToken: json.data.accessToken,
       userId: json.data.userId,
       email: json.data.email,
       fullName: json.data.fullName,

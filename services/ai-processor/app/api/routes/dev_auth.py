@@ -3,7 +3,7 @@ from typing import Annotated
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import Settings, get_settings
 from app.core.deps import get_repo
@@ -31,11 +31,20 @@ DEV_PERSONAS = {
         "full_name": "Dean Meera Iyer",
         "role": "institution_admin",
     },
+    "student-a": {
+        "user_id": "44444444-4444-4444-8444-444444444444",
+        "email": "student@arete.local",
+        "full_name": "Aarav Sharma",
+        "role": "student",
+    },
 }
 
 
 class DevTokenRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     persona: str = "faculty-a"
+    seed_demo: bool = Field(default=False, alias="seedDemo")
 
 
 @router.post("/token", response_model=ApiResponse[dict[str, str]])
@@ -58,12 +67,19 @@ async def issue_dev_token(
         )
 
     await repo.ensure_profile(persona["user_id"], persona["email"], persona["full_name"])
+    if payload.seed_demo:
+        await repo.seed_local_demo_curriculum_if_empty()
+    insts = await repo.list_user_institutions(persona["user_id"])
+    inst_id = insts[0]["id"] if insts else None
     exp = datetime.now(UTC) + timedelta(hours=12)
+    app_meta: dict[str, str] = {"role": persona["role"]}
+    if inst_id:
+        app_meta["institution_id"] = str(inst_id)
     token = jwt.encode(
         {
             "sub": persona["user_id"],
             "email": persona["email"],
-            "app_metadata": {"role": persona["role"]},
+            "app_metadata": app_meta,
             "user_metadata": {"full_name": persona["full_name"]},
             "exp": exp,
         },

@@ -53,6 +53,10 @@ function buildExpoEnv() {
   return merged;
 }
 
+if (process.argv.includes("--if-missing") && fs.existsSync(path.join(outputDir, "index.html"))) {
+  process.exit(0);
+}
+
 fs.rmSync(outputDir, { recursive: true, force: true });
 fs.mkdirSync(outputDir, { recursive: true });
 

@@ -87,7 +87,7 @@ Use this method to start the full stack with zero `.env` files and zero API keys
 
 ### Expected Behavior Without `.env` Keys
 - On `http://localhost:3000`, `Web App` and `Study Engine` show `Ready`. `Accounts & Files` shows `Setup Needed`.
-- On `/login?portal=institution`, clicking **Sign In** uses the built-in local dev fallback session (`DEV_AUTH_FALLBACK=true`) and opens `/dashboard`.
+- On `/login`, both **Student Login** and **Institution Login** work through the built-in local dev fallback (`DEV_AUTH_FALLBACK=true`) and automatically load the seeded Grade 9 Physics course (`PHYS101`).
 - Features that require live Supabase, Sarvam, or LLM keys display setup notices or use built-in deterministic fallback responses.
 
 ---
@@ -202,9 +202,9 @@ All placeholder variables live in [`.env.example`](./.env.example).
 2. **`docker compose up` or `npx supabase start` fails to connect to Docker:**
    - **Cause:** The Docker daemon is not running.
    - **Fix:** Start Docker Desktop (or Colima) and wait until `docker info` succeeds, then run the command again.
-3. **`/student` returns `404` when running `npm run dev:web`:**
-   - **Cause:** `apps/web/public/student/` is gitignored and only exists after Expo Web exports it.
-   - **Fix:** Run `npm --workspace @arete/web run build:student` once, or use `npm --workspace @arete/web run dev:unified`.
+3. **`/student` is missing or stale during local `dev` mode:**
+   - **Cause:** `apps/web/public/student/` is gitignored. `npm run dev:web` automatically exports it if missing.
+   - **Fix:** If you edit files in `apps/mobile/`, run `npm --workspace @arete/web run build:student` to refresh `apps/web/public/student/`.
 4. **Browser blocks microphone access on `/student/voice`:**
    - **Cause:** Browsers disable `getUserMedia` on non-HTTPS URLs other than `http://localhost` or `http://127.0.0.1`.
    - **Fix:** Open `http://localhost:3000/student/voice` (not a LAN IP like `http://192.168.x.x:3000`), or use the text input fallback control at the bottom of the screen.

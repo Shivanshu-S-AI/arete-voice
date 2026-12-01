@@ -3,7 +3,7 @@ import type { AuthContext as AreteAuthContext, LanguagePreference, UserRole } fr
 import { getMobilePublicEnv } from '@/src/lib/env';
 import { queryClient } from '@/src/lib/queryClient';
 import { useStudyPrefsStore } from '@/src/lib/stores/studyPrefsStore';
-import { getSupabaseMobileClient } from '@/src/lib/supabase';
+import { DEV_TOKEN_STORAGE_KEY, getSupabaseMobileClient, mobileAuthStorage } from '@/src/lib/supabase';
 
 interface AuthResult {
   error: string | null;
@@ -43,10 +43,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [preferredLanguage, setPreferredLanguage] = useState<LanguagePreference>('en');
   const [onboardingCompleted, setOnboardingCompleted] = useState(false);
 
+  async function resolveDevFallbackActor() {
+    try {
+      const devToken = await mobileAuthStorage.getItem(DEV_TOKEN_STORAGE_KEY);
+      if (!devToken) {
+        setActor(null);
+        setPreferredLanguage('en');
+        setOnboardingCompleted(false);
+        return;
+      }
+      const res = await fetch(`${env.aiApiUrl}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${devToken}` },
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.ok || !json?.data) {
+        await mobileAuthStorage.removeItem(DEV_TOKEN_STORAGE_KEY);
+        setActor(null);
+        setOnboardingCompleted(false);
+        return;
+      }
+      setActor({
+        userId: json.data.userId,
+        email: json.data.email ?? 'student@arete.local',
+        fullName: 'Aarav Sharma',
+        activeInstitutionId: json.data.institutionId ?? null,
+        role: (json.data.role as UserRole | undefined) ?? 'student',
+        membershipStatus: 'active',
+      });
+      setPreferredLanguage('en');
+      setOnboardingCompleted(true);
+    } catch {
+      setActor(null);
+      setOnboardingCompleted(false);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function resolveActor() {
     const supabase = getSupabaseMobileClient();
     if (!supabase) {
-      setLoading(false);
+      await resolveDevFallbackActor();
       return;
     }
 
@@ -99,7 +136,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const supabase = getSupabaseMobileClient();
     if (!supabase) {
-      setLoading(false);
+      async function bootstrapDevSession() {
+        if (typeof window !== 'undefined' && window.location.hash) {
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+          const devToken = hashParams.get('arete_dev_at');
+          if (devToken) {
+            await mobileAuthStorage.setItem(DEV_TOKEN_STORAGE_KEY, devToken);
+            window.history.replaceState(
+              null,
+              '',
+              window.location.pathname + window.location.search
+            );
+          }
+        }
+        await resolveDevFallbackActor();
+      }
+      void bootstrapDevSession();
       return;
     }
 
@@ -147,10 +199,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   async function signIn(email: string, password: string): Promise<AuthResult> {
     const supabase = getSupabaseMobileClient();
     if (!supabase) {
-      return {
-        error:
-          'Supabase Auth is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.',
-      };
+      try {
+        const res = await fetch(`${env.aiApiUrl}/api/v1/dev-auth/token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ persona: 'student-a', seedDemo: true }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json?.ok || !json?.data?.accessToken) {
+          return {
+            error: json?.error?.message ?? 'Dev auth fallback unavailable.',
+          };
+        }
+        await mobileAuthStorage.setItem(DEV_TOKEN_STORAGE_KEY, json.data.accessToken);
+        await resolveDevFallbackActor();
+        return { error: null };
+      } catch (err) {
+        return {
+          error: err instanceof Error ? err.message : 'Unable to reach AI processor service.',
+        };
+      }
     }
 
     const { error } = await supabase.auth.signInWithPassword({
@@ -204,6 +272,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (supabase) {
       await supabase.auth.signOut();
     }
+    await mobileAuthStorage.removeItem(DEV_TOKEN_STORAGE_KEY);
     queryClient.clear();
     useStudyPrefsStore.getState().clearFailedUploads();
     useStudyPrefsStore.getState().setActiveLearningContext(null);

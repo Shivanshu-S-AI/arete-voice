@@ -55,7 +55,9 @@ async function writeChunkedSecureItem(key: string, value: string): Promise<void>
   await SecureStore.setItemAsync(`${key}__chunks`, String(chunks.length));
 }
 
-const mobileAuthStorage = {
+export const DEV_TOKEN_STORAGE_KEY = 'arete_dev_token';
+
+export const mobileAuthStorage = {
   getItem: async (key: string): Promise<string | null> => {
     if (Platform.OS === 'web') {
       if (typeof window === 'undefined') return null;
