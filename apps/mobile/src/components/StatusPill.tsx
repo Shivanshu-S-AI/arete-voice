@@ -1,10 +1,9 @@
 import React from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
-import { DESIGN_TOKENS } from '@arete/shared';
-import { useTheme } from '@/src/lib/themeContext';
+import { useStudentSurface } from '@/src/lib/studentSurface';
 
-type Tone = 'neutral' | 'ok' | 'warn' | 'error';
+export type StatusPillTone = 'neutral' | 'ok' | 'success' | 'warn' | 'error';
 
 export function StatusPill({
   label,
@@ -12,33 +11,20 @@ export function StatusPill({
   icon,
 }: {
   label: string;
-  tone?: Tone;
+  tone?: StatusPillTone;
   icon?: keyof typeof Ionicons.glyphMap;
 }) {
-  const { colors } = useTheme();
-  const toneMap: Record<Tone, { bg: string; border: string; text: string }> = {
-    neutral: {
-      bg: colors.hairlineSoft,
-      border: colors.hairline,
-      text: colors.body,
-    },
-    ok: {
-      bg: colors.linkSoft,
-      border: colors.link,
-      text: colors.linkDeep,
-    },
-    warn: {
-      bg: colors.warningSoft,
-      border: colors.warning,
-      text: colors.warningDeep,
-    },
-    error: {
-      bg: colors.errorSoft,
-      border: colors.error,
-      text: colors.errorDeep,
-    },
-  };
-  const palette = toneMap[tone];
+  const surface = useStudentSurface();
+  const palette =
+    tone === 'success'
+      ? surface.tones.success
+      : tone === 'ok'
+      ? surface.tones.info
+      : tone === 'warn'
+      ? surface.tones.warning
+      : tone === 'error'
+      ? surface.tones.danger
+      : surface.tones.neutral;
 
   return (
     <View style={[styles.pill, { backgroundColor: palette.bg, borderColor: palette.border }]}>
@@ -53,15 +39,15 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    borderRadius: DESIGN_TOKENS.rounded.sm,
+    gap: 5,
+    borderRadius: 9999,
     borderWidth: 1,
-    paddingHorizontal: DESIGN_TOKENS.spacing.xs,
-    paddingVertical: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   text: {
-    fontSize: DESIGN_TOKENS.typography.bodySm.fontSize,
+    fontSize: 12,
     fontWeight: '500',
-    lineHeight: DESIGN_TOKENS.typography.bodySm.lineHeight,
+    lineHeight: 16,
   },
 });

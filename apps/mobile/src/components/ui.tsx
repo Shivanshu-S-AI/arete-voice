@@ -18,6 +18,7 @@ import {
   type ThemeColors,
 } from '@arete/shared';
 import { StatusPill } from '@/src/components/StatusPill';
+import { useStudentSurface } from '@/src/lib/studentSurface';
 import { useTheme, useThemedStyles } from '@/src/lib/themeContext';
 
 export function HairlineCard({
@@ -27,8 +28,22 @@ export function HairlineCard({
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const surface = useStudentSurface();
   const styles = useThemedStyles(createStyles);
-  return <View style={[styles.card, style]}>{children}</View>;
+  return (
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: surface.cardBg,
+          borderColor: surface.subtleBorder,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
 }
 
 export function ActionButton({
@@ -190,25 +205,33 @@ export function UnderstandingBar({
   uncertain: number;
   notYetAssessed: number;
 }) {
-  const { colors } = useTheme();
+  const surface = useStudentSurface();
   const styles = useThemedStyles(createStyles);
   const total = demonstrated + emerging + uncertain + notYetAssessed;
   if (total <= 0) return null;
   const pct = (n: number) => `${Math.max(4, Math.round((n / total) * 100))}%`;
   return (
     <View style={styles.barWrap}>
-      <View style={styles.barTrack}>
+      <View
+        style={[
+          styles.barTrack,
+          {
+            backgroundColor: surface.isDark ? '#262626' : '#E4E4E7',
+            borderColor: surface.subtleBorder,
+          },
+        ]}
+      >
         {demonstrated > 0 ? (
-          <View style={[styles.barSeg, { width: pct(demonstrated) as `${number}%`, backgroundColor: colors.link }]} />
+          <View style={[styles.barSeg, { width: pct(demonstrated) as `${number}%`, backgroundColor: '#0070F3' }]} />
         ) : null}
         {emerging > 0 ? (
-          <View style={[styles.barSeg, { width: pct(emerging) as `${number}%`, backgroundColor: colors.warning }]} />
+          <View style={[styles.barSeg, { width: pct(emerging) as `${number}%`, backgroundColor: '#F5A623' }]} />
         ) : null}
         {uncertain > 0 ? (
-          <View style={[styles.barSeg, { width: pct(uncertain) as `${number}%`, backgroundColor: colors.error }]} />
+          <View style={[styles.barSeg, { width: pct(uncertain) as `${number}%`, backgroundColor: '#E5484D' }]} />
         ) : null}
         {notYetAssessed > 0 ? (
-          <View style={[styles.barSeg, { flex: 1, backgroundColor: colors.hairline }]} />
+          <View style={[styles.barSeg, { flex: 1, backgroundColor: 'transparent' }]} />
         ) : null}
       </View>
     </View>
@@ -247,12 +270,10 @@ export function formatBytes(bytes: number): string {
 const createStyles = (colors: ThemeColors) =>
   StyleSheet.create({
     card: {
-      backgroundColor: colors.canvasElevated,
-      borderColor: colors.hairline,
       borderWidth: 1,
-      borderRadius: DESIGN_TOKENS.rounded.md,
-      padding: DESIGN_TOKENS.spacing.md,
-      gap: DESIGN_TOKENS.spacing.sm,
+      borderRadius: 16,
+      padding: 20,
+      gap: 14,
     },
     loadingCard: {
       flexDirection: 'row',
@@ -261,7 +282,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     buttonBase: {
       minHeight: 42,
-      borderRadius: DESIGN_TOKENS.rounded.sm,
+      borderRadius: 10,
       paddingHorizontal: DESIGN_TOKENS.spacing.md,
       paddingVertical: 10,
       alignItems: 'center',

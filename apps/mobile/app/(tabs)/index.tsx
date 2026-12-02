@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,17 +9,17 @@ import {
   TextInput,
   useWindowDimensions,
   View,
-  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, router } from 'expo-router';
 import { DESIGN_TOKENS, type ThemeColors } from '@arete/shared';
-import { ThemeToggleButton, useTheme, useThemedStyles } from '@/src/lib/themeContext';
+import { useTheme, useThemedStyles } from '@/src/lib/themeContext';
+import { useStudentSurface } from '@/src/lib/studentSurface';
+import { StudentTopBar } from '@/src/components/StudentTopBar';
 import { StatusPill } from '@/src/components/StatusPill';
 import { ActionButton, HairlineCard, LoadingCard, StateNoticeCard } from '@/src/components/ui';
 import {
-  fetchAiServiceHealth,
   fetchStudentDashboard,
   MobileApiError,
   redeemEnrollmentCode,
@@ -28,7 +27,8 @@ import {
 import { useAuth } from '@/src/lib/authContext';
 
 export default function StudentDashboardScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
+  const surface = useStudentSurface();
   const styles = useThemedStyles(createStyles);
   const { width } = useWindowDimensions();
   const isWide = width >= 760;
@@ -42,11 +42,6 @@ export default function StudentDashboardScreen() {
   const [joinFeedback, setJoinFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(
     null
   );
-
-  const healthQuery = useQuery({
-    queryKey: ['ai-health'],
-    queryFn: fetchAiServiceHealth,
-  });
 
   const dashboardQuery = useQuery({
     queryKey: ['student-dashboard', actor?.userId],
@@ -87,14 +82,19 @@ export default function StudentDashboardScreen() {
   const activeInstitution =
     dash?.memberships.find((m) => m.institution)?.institution?.name ?? null;
 
-  const pageBg = isDark ? '#0B0D11' : colors.canvas;
-  const cardBg = isDark ? '#121419' : colors.canvasElevated;
-  const subSurfaceBg = isDark ? '#161920' : colors.canvas;
-  const subtleBorder = isDark ? 'rgba(255,255,255,0.08)' : colors.hairline;
-  const hairlineSep = isDark ? 'rgba(255,255,255,0.07)' : colors.hairline;
-  const headingInk = isDark ? '#F3F4F6' : colors.ink;
-  const mutedInk = isDark ? '#8E96A4' : colors.body;
-  const monoMute = isDark ? '#7D8594' : colors.mute;
+  const {
+    isDark,
+    pageBg,
+    cardBg,
+    itemBg: subSurfaceBg,
+    subtleBorder,
+    hairlineSep,
+    headingInk,
+    mutedInk,
+    monoMute,
+    monoFont,
+    pointerCursor: pointerCursorStyle,
+  } = surface;
 
   const featuredTopic = dash?.continueLearning
     ? {
@@ -133,92 +133,9 @@ export default function StudentDashboardScreen() {
 
   const firstCourse = dash?.enrolledCourses[0]?.course ?? null;
 
-  const pointerCursorStyle = Platform.select<ViewStyle>({
-    web: { cursor: 'pointer' } as unknown as ViewStyle,
-    default: {},
-  });
-
-  const monoFont = Platform.select({
-    ios: 'Menlo',
-    android: 'monospace',
-    web: 'JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace',
-    default: 'SpaceMono',
-  });
-
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: pageBg }]} edges={['left', 'right', 'top']}>
-      {/* Clean Top Navigation Header */}
-      <View
-        style={[
-          styles.topHeader,
-          {
-            backgroundColor: pageBg,
-            borderBottomColor: subtleBorder,
-          },
-        ]}
-      >
-        <View style={[styles.topHeaderInner, { paddingHorizontal: isWide ? 28 : 16 }]}>
-          <View style={styles.brandRow}>
-            <View
-              style={[
-                styles.brandBadge,
-                { backgroundColor: isDark ? '#FFFFFF' : '#171717' },
-              ]}
-            >
-              <Ionicons name="school" size={14} color={isDark ? '#0B0D11' : '#FFFFFF'} />
-            </View>
-            <Text style={[styles.brandName, { color: headingInk }]}>Arete</Text>
-            <Text style={[styles.brandSlash, { color: monoMute }]}>/</Text>
-            <Text style={[styles.brandSection, { color: monoMute, fontFamily: monoFont }]}>
-              COURSES
-            </Text>
-          </View>
-
-          <View style={styles.headerRight}>
-            <View
-              style={[
-                styles.healthPill,
-                healthQuery.isSuccess
-                  ? {
-                      borderColor: isDark ? 'rgba(16,185,129,0.35)' : 'rgba(5,150,105,0.28)',
-                      backgroundColor: isDark ? 'rgba(16,185,129,0.10)' : 'rgba(16,185,129,0.08)',
-                    }
-                  : {
-                      borderColor: subtleBorder,
-                      backgroundColor: subSurfaceBg,
-                    },
-              ]}
-            >
-              <Ionicons
-                name={healthQuery.isSuccess ? 'checkmark-circle-outline' : 'cloud-offline-outline'}
-                size={13}
-                color={
-                  healthQuery.isSuccess
-                    ? isDark
-                      ? '#34D399'
-                      : '#059669'
-                    : mutedInk
-                }
-              />
-              <Text
-                style={[
-                  styles.healthPillText,
-                  {
-                    color: healthQuery.isSuccess
-                      ? isDark
-                        ? '#34D399'
-                        : '#059669'
-                      : mutedInk,
-                  },
-                ]}
-              >
-                {healthQuery.isSuccess ? 'Online' : healthQuery.isLoading ? 'Checking...' : 'Offline'}
-              </Text>
-            </View>
-            <ThemeToggleButton />
-          </View>
-        </View>
-      </View>
+      <StudentTopBar section="COURSES" />
 
       <ScrollView
         contentContainerStyle={[
@@ -230,7 +147,7 @@ export default function StudentDashboardScreen() {
           <RefreshControl
             refreshing={dashboardQuery.isRefetching}
             onRefresh={() => {
-              void healthQuery.refetch();
+              void queryClient.invalidateQueries({ queryKey: ['ai-health'] });
               if (actor) void dashboardQuery.refetch();
             }}
             tintColor={headingInk}
@@ -800,70 +717,13 @@ const createStyles = (colors: ThemeColors) =>
     safeArea: {
       flex: 1,
     },
-    topHeader: {
-      borderBottomWidth: 1,
-      alignItems: 'center',
-    },
-    topHeaderInner: {
-      width: '100%',
-      maxWidth: 1020,
-      height: 54,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 12,
-    },
-    brandRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    brandBadge: {
-      width: 26,
-      height: 26,
-      borderRadius: 7,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    brandName: {
-      fontSize: 15,
-      fontWeight: '600',
-      letterSpacing: -0.2,
-    },
-    brandSlash: {
-      fontSize: 14,
-      fontWeight: '400',
-    },
-    brandSection: {
-      fontSize: 11,
-      fontWeight: '500',
-      letterSpacing: 0.6,
-    },
-    headerRight: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    healthPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      borderRadius: 9999,
-      borderWidth: 1,
-    },
-    healthPillText: {
-      fontSize: 12,
-      fontWeight: '500',
-    },
     scrollContent: {
       paddingBottom: 48,
       alignItems: 'center',
     },
     container: {
       width: '100%',
-      maxWidth: 1020,
+      maxWidth: 1120,
       gap: 20,
     },
     heroRow: {
