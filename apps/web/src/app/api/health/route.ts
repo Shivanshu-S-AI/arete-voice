@@ -11,7 +11,7 @@ export async function GET() {
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1500);
+    const timeout = setTimeout(() => controller.abort(), 8000);
     const res = await fetch(`${upstreamBaseUrl}/api/v1/health`, {
       signal: controller.signal,
       cache: 'no-store',

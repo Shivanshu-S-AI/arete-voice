@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from uuid import uuid4
 
 from app.core.config import Settings
@@ -29,6 +30,8 @@ class IngestionWorker:
         self._wake_event.set()
 
     async def start(self) -> None:
+        if os.getenv("VERCEL"):
+            return
         if self._task is not None:
             return
         recovered = await self.repo.requeue_interrupted_jobs()

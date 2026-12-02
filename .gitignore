@@ -41,6 +41,7 @@ build/
 .env
 .env.local
 .env.*.local
+.render_key
 !.env.example
 
 # Supabase local runtime

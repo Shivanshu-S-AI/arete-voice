@@ -164,6 +164,8 @@ async def upload_document(
         raw_bytes,
     )
     worker.wake()
+    if os.getenv("VERCEL"):
+        await worker.process_one()
 
     return ApiResponse(
         ok=True,
@@ -191,6 +193,8 @@ async def enqueue_ingestion(
 
     job = await repo.enqueue_existing_document(payload.document_id, force_ocr=payload.force_ocr)
     worker.wake()
+    if os.getenv("VERCEL"):
+        await worker.process_one()
     return ApiResponse(
         ok=True,
         data={
@@ -304,6 +308,8 @@ async def retry_document_ingestion(
 
     job = await repo.enqueue_existing_document(document_id)
     worker.wake()
+    if os.getenv("VERCEL"):
+        await worker.process_one()
     return ApiResponse(
         ok=True,
         data={"jobId": job["id"], "documentId": document_id, "status": job["status"]},

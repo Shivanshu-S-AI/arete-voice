@@ -1,6 +1,39 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
-  "installCommand": "cd ../.. && npm install --no-audit --no-fund",
-  "buildCommand": "npm --workspace @arete/shared run build && npm --workspace @arete/web run build"
+  "services": {
+    "frontend": {
+      "root": "apps/web",
+      "framework": "nextjs",
+      "installCommand": "cd ../.. && npm install --no-audit --no-fund",
+      "buildCommand": "npm run build",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "backend",
+          "format": "url",
+          "env": "AI_API_INTERNAL_URL"
+        }
+      ]
+    },
+    "backend": {
+      "root": "services/ai-processor",
+      "entrypoint": "app/main.py",
+      "functions": {
+        "**/*.py": {
+          "memory": 1024,
+          "maxDuration": 60
+        }
+      }
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/v1/(.*)",
+      "destination": { "service": "backend" }
+    },
+    {
+      "source": "/(.*)",
+      "destination": { "service": "frontend" }
+    }
+  ]
 }
