@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, router } from 'expo-router';
+import { router } from 'expo-router';
 import {
   type LearnerRecommendation,
   type ObjectiveMasteryStateValue,
@@ -61,7 +61,7 @@ export default function ProgressScreen() {
   const isWide = width >= 860;
   const isCompactStatsGrid = width < 560;
 
-  const { actor, preferredLanguage } = useAuth();
+  const { actor, preferredLanguage, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<ProgressViewTab>('overview');
@@ -308,7 +308,11 @@ export default function ProgressScreen() {
         if (actor) void progressQuery.refetch();
       }}
     >
-      {!actor ? (
+      {authLoading || (actor && progressQuery.isLoading) ? (
+        <LoadingCard label="Loading curriculum understanding and diagnostic evidence..." />
+      ) : null}
+
+      {!authLoading && !actor ? (
         <HairlineCard>
           <Text style={[styles.cardHeading, { color: surface.headingInk }]}>
             Sign In to View Progress
@@ -317,18 +321,12 @@ export default function ProgressScreen() {
             Longitudinal mastery records and diagnostic evidence are private to your student
             account.
           </Text>
-          <Link href="/(auth)/sign-in" asChild>
-            <Pressable style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.primaryBtnText, { color: colors.onPrimary }]}>
-                Open Student Sign In
-              </Text>
-            </Pressable>
-          </Link>
+          <ActionButton
+            label="Open Student Sign In"
+            icon="log-in-outline"
+            onPress={() => router.push('/(auth)/sign-in')}
+          />
         </HairlineCard>
-      ) : null}
-
-      {actor && progressQuery.isLoading ? (
-        <LoadingCard label="Loading curriculum understanding and diagnostic evidence..." />
       ) : null}
 
       {actor && progressQuery.isError ? (
@@ -2316,17 +2314,6 @@ const styles = StyleSheet.create({
   bodyText: {
     fontSize: 14,
     lineHeight: 20,
-  },
-  primaryBtn: {
-    borderRadius: 10,
-    paddingVertical: 11,
-    paddingHorizontal: 18,
-    alignSelf: 'flex-start',
-    alignItems: 'center',
-  },
-  primaryBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
   },
   pressedFade: {
     opacity: 0.78,
