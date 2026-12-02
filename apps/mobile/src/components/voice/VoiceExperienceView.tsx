@@ -12,6 +12,16 @@ import {
 } from 'react-native';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import {
   DESIGN_TOKENS,
   type LanguagePreference,
@@ -44,6 +54,57 @@ function formatClock(ms: number): string {
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function LiveStatusDot({ color, pulsing }: { color: string; pulsing: boolean }) {
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+  const opacity = useSharedValue(1);
+
+  useEffect(() => {
+    cancelAnimation(scale);
+    cancelAnimation(opacity);
+    if (!pulsing || reducedMotion) {
+      scale.value = 1;
+      opacity.value = 1;
+      return;
+    }
+    scale.value = withRepeat(
+      withSequence(
+        withTiming(0.82, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
+    );
+    opacity.value = withRepeat(
+      withSequence(
+        withTiming(0.45, { duration: 900, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
+    );
+  }, [pulsing, reducedMotion, scale, opacity]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+    opacity: opacity.value,
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        {
+          width: 8,
+          height: 8,
+          borderRadius: 9999,
+          backgroundColor: color,
+        },
+        animStyle,
+      ]}
+    />
+  );
 }
 
 function normalizeCitations(
@@ -87,7 +148,7 @@ export function VoiceExperienceView({
   routeSessionId?: string;
   showBackButton?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { actor, preferredLanguage, refreshSessionActor } = useAuth();
   const queryClient = useQueryClient();
@@ -378,18 +439,28 @@ export function VoiceExperienceView({
     queryClient,
   ]);
 
-  // Status label + accessible descriptions strictly synced with orb state (never relying on color alone)
+  // Status pill metadata + accessible descriptions strictly synced with orb state (never relying on color alone)
   const statusDisplay = useMemo(() => {
     if (!actor) {
       return {
-        label: 'Sign in to start speaking',
+        label: 'Sign in',
+        timer: '00:00',
+        mode: 'Locked',
+        hint: 'Sign in to start speaking',
+        dotColor: '#6B7280',
+        pulsing: false,
         a11yLabel: 'Sign in to use Arete Voice',
         a11yHint: 'Opens student sign-in screen',
       };
     }
     if (resolvedContext.status === 'no_courses' && !effectiveSessionId) {
       return {
-        label: 'Join a course to start',
+        label: 'No course',
+        timer: '00:00',
+        mode: 'Setup',
+        hint: 'Join a course to start',
+        dotColor: '#6B7280',
+        pulsing: false,
         a11yLabel: 'Join a course first',
         a11yHint: 'Opens Courses tab to redeem a class code',
       };
@@ -397,62 +468,105 @@ export function VoiceExperienceView({
     switch (ctrl.interactionState) {
       case 'requesting_permission':
         return {
-          label: 'Starting microphone...',
+          label: 'Starting',
+          timer: '00:00',
+          mode: 'Mic setup',
+          hint: 'Allow microphone access',
+          dotColor: '#F2554D',
+          pulsing: true,
           a11yLabel: 'Starting microphone',
           a11yHint: 'Waiting for microphone permission',
         };
       case 'recording':
         return {
-          label: `Listening · ${formatClock(ctrl.elapsedMs)}${
-            ctrl.hasLiveMicMetering ? ' · Live audio' : ''
-          } · Tap to send`,
+          label: 'Listening',
+          timer: formatClock(ctrl.elapsedMs),
+          mode: 'Live audio',
+          hint: 'Tap orb to send',
+          dotColor: '#F2554D',
+          pulsing: true,
           a11yLabel: 'Listening. Tap to stop recording and send.',
           a11yHint: 'Stops recording and sends your spoken response to Arete',
         };
       case 'uploading':
       case 'transcribing':
         return {
-          label: 'Understanding speech...',
+          label: 'Processing',
+          timer: formatClock(ctrl.elapsedMs),
+          mode: 'Speech STT',
+          hint: 'Understanding your speech...',
+          dotColor: '#8B5CF6',
+          pulsing: true,
           a11yLabel: 'Transcribing your speech',
           a11yHint: 'Please wait while Arete processes your voice',
         };
       case 'analysing':
       case 'generating_speech':
         return {
-          label: 'Thinking...',
+          label: 'Thinking',
+          timer: '00:00',
+          mode: 'AI Tutor',
+          hint: 'Generating tutor response...',
+          dotColor: '#8B5CF6',
+          pulsing: true,
           a11yLabel: 'Arete is thinking',
           a11yHint: 'Generating spoken response',
         };
       case 'playing_response':
         return {
-          label: 'Speaking · Tap orb to interrupt',
+          label: 'Speaking',
+          timer: formatClock((ctrl.playbackProgress.currentTime || 0) * 1000),
+          mode: 'Voice reply',
+          hint: 'Tap orb to interrupt',
+          dotColor: '#3B82F6',
+          pulsing: true,
           a11yLabel: 'Arete is speaking. Tap orb to interrupt and respond.',
           a11yHint: 'Interrupts AI playback and starts listening immediately',
         };
       case 'paused':
         return {
-          label: 'Paused · Tap orb to resume',
+          label: 'Paused',
+          timer: '00:00',
+          mode: 'On hold',
+          hint: 'Tap orb to resume',
+          dotColor: '#F59E0B',
+          pulsing: false,
           a11yLabel: 'Session paused. Tap orb to resume.',
           a11yHint: 'Resumes the voice session',
         };
       case 'completed':
         return {
-          label: 'Session complete · Tap for new',
+          label: 'Complete',
+          timer: '00:00',
+          mode: 'Finished',
+          hint: 'Tap orb to start new',
+          dotColor: '#10B981',
+          pulsing: false,
           a11yLabel: 'Session complete. Tap orb to start a new conversation.',
           a11yHint: 'Starts a fresh voice conversation',
         };
       case 'error':
         return {
-          label: 'Tap orb to try again',
+          label: 'Error',
+          timer: '00:00',
+          mode: 'Retry',
+          hint: 'Tap orb to try again',
+          dotColor: '#EF4444',
+          pulsing: false,
           a11yLabel: 'Voice error occurred. Tap orb to retry speaking.',
           a11yHint: 'Retries recording or use typing below',
         };
       default:
         return {
-          label:
+          label: 'Ready',
+          timer: '00:00',
+          mode: 'Standby',
+          hint:
             resolvedContext.status === 'ambiguous' && !effectiveSessionId
               ? 'Tap orb and say a topic'
-              : 'Tap to speak',
+              : 'Tap orb to speak',
+          dotColor: '#6B7280',
+          pulsing: false,
           a11yLabel: 'Tap to speak',
           a11yHint: 'Starts listening using your microphone',
         };
@@ -463,7 +577,7 @@ export function VoiceExperienceView({
     effectiveSessionId,
     ctrl.interactionState,
     ctrl.elapsedMs,
-    ctrl.hasLiveMicMetering,
+    ctrl.playbackProgress.currentTime,
   ]);
 
   const contextChipText = useMemo(() => {
@@ -479,7 +593,44 @@ export function VoiceExperienceView({
     return 'Voice';
   }, [detail, resolvedContext]);
 
+  const stageTitle = useMemo(() => {
+    if (!actor) return null;
+    if (detail) return detail.topic.title || detail.course.title;
+    if (resolvedContext.status === 'resolved') {
+      return resolvedContext.topicTitle ?? resolvedContext.courseTitle ?? null;
+    }
+    if (resolvedContext.status === 'ambiguous') {
+      return resolvedContext.courseTitle ?? null;
+    }
+    return null;
+  }, [
+    actor,
+    detail,
+    resolvedContext.status,
+    resolvedContext.topicTitle,
+    resolvedContext.courseTitle,
+  ]);
+
   // Visible AI caption text (never cluttered chat history)
+  const isStandbyPrompt = useMemo(
+    () =>
+      Boolean(
+        actor &&
+          !ctrl.gracefulPromptText &&
+          !(detail?.report && ctrl.interactionState === 'completed') &&
+          !latestTutorTurn?.assistantResponseText &&
+          resolvedContext.status === 'resolved'
+      ),
+    [
+      actor,
+      ctrl.gracefulPromptText,
+      detail?.report,
+      ctrl.interactionState,
+      latestTutorTurn?.assistantResponseText,
+      resolvedContext.status,
+    ]
+  );
+
   const captionText = useMemo(() => {
     if (!actor) return null;
     if (ctrl.gracefulPromptText) {
@@ -495,7 +646,7 @@ export function VoiceExperienceView({
       return resolvedContext.clarificationPrompt;
     }
     if (resolvedContext.status === 'resolved' && resolvedContext.topicTitle) {
-      return `Ready on ${resolvedContext.topicTitle}. Tap the orb whenever you want to speak.`;
+      return 'Tap the orb whenever you want to speak.';
     }
     return null;
   }, [
@@ -511,10 +662,14 @@ export function VoiceExperienceView({
 
   const ttsError = latestTutorTurn ? ctrl.ttsFailedTurnIds[latestTutorTurn.id] : undefined;
 
+  const surfaceBg = isDark ? '#0B0D11' : colors.canvas;
+  const elevatedSurfaceBg = isDark ? '#151821' : colors.canvasElevated;
+  const subtleBorder = isDark ? 'rgba(255,255,255,0.08)' : colors.hairline;
+
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: surfaceBg }]}>
       <KeyboardAvoidingView
-        style={styles.root}
+        style={[styles.root, { backgroundColor: surfaceBg }]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {/* Minimal Top Navigation */}
@@ -534,7 +689,7 @@ export function VoiceExperienceView({
             {actor && enrolledCourses.length > 0 ? (
               <Pressable
                 onPress={() => setShowContextSheet(true)}
-                style={styles.contextPill}
+                style={[styles.contextPill, { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder }]}
                 accessibilityRole="button"
                 accessibilityLabel={`Learning context: ${contextChipText}. Tap to change.`}
               >
@@ -552,7 +707,7 @@ export function VoiceExperienceView({
             {actor ? (
               <Pressable
                 onPress={() => setShowHistorySheet(true)}
-                style={styles.iconCircle}
+                style={[styles.iconCircle, { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder }]}
                 accessibilityRole="button"
                 accessibilityLabel="View conversation history and learning goals"
                 testID="voice-history-button"
@@ -564,7 +719,7 @@ export function VoiceExperienceView({
           </View>
         </View>
 
-        {/* Immersive Center Stage: Animated Orb + Status + Synced Captions */}
+        {/* Immersive Center Stage: Animated Orb + Status Pill + Topic & Synced Captions */}
         <View style={styles.centerStage}>
           <VoiceOrb
             interactionState={ctrl.interactionState}
@@ -579,9 +734,64 @@ export function VoiceExperienceView({
             onPress={() => void handleOrbPress()}
           />
 
-          <Text style={styles.statusLabel} accessibilityLiveRegion="polite">
-            {statusDisplay.label}
-          </Text>
+          <View style={styles.statusBlock} accessibilityLiveRegion="polite">
+            <View
+              style={[
+                styles.statusPill,
+                {
+                  backgroundColor: elevatedSurfaceBg,
+                  borderColor: subtleBorder,
+                },
+              ]}
+            >
+              <LiveStatusDot color={statusDisplay.dotColor} pulsing={statusDisplay.pulsing} />
+              <Text
+                style={[
+                  styles.statusLabel,
+                  { color: isDark ? '#F1F3F7' : colors.ink },
+                ]}
+              >
+                {statusDisplay.label}
+              </Text>
+              <View
+                style={[
+                  styles.statusDivider,
+                  { backgroundColor: isDark ? 'rgba(255,255,255,0.15)' : colors.hairline },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusTimer,
+                  { color: isDark ? '#C5CBD6' : colors.body },
+                ]}
+              >
+                {statusDisplay.timer}
+              </Text>
+              <View
+                style={[
+                  styles.statusDivider,
+                  { backgroundColor: isDark ? 'rgba(255,255,255,0.15)' : colors.hairline },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusMode,
+                  { color: isDark ? '#9CA3B0' : colors.mute },
+                ]}
+              >
+                {statusDisplay.mode}
+              </Text>
+            </View>
+
+            <Text
+              style={[
+                styles.actionHint,
+                { color: isDark ? '#7D8594' : colors.mute },
+              ]}
+            >
+              {statusDisplay.hint}
+            </Text>
+          </View>
 
           {ctrl.errorMessage ? (
             <View style={styles.errorBanner}>
@@ -596,8 +806,20 @@ export function VoiceExperienceView({
           ) : null}
 
           <View style={styles.captionSpacer}>
+            {stageTitle ? (
+              <Text
+                numberOfLines={2}
+                style={[
+                  styles.stageTitle,
+                  { color: isDark ? '#E6E9F0' : colors.ink },
+                ]}
+              >
+                {stageTitle}
+              </Text>
+            ) : null}
             <VoiceCaptionArea
               text={captionText}
+              muted={isStandbyPrompt}
               isPlaying={ctrl.interactionState === 'playing_response' || ctrl.playbackProgress.playing}
               playbackCurrentTime={ctrl.playbackProgress.currentTime}
               playbackDuration={ctrl.playbackProgress.duration}
@@ -633,7 +855,7 @@ export function VoiceExperienceView({
                   editable={!busyProcessing}
                   returnKeyType="send"
                   onSubmitEditing={() => void handleTypedSubmit()}
-                  style={styles.textInput}
+                  style={[styles.textInput, { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder }]}
                   accessibilityLabel="Type response fallback"
                 />
                 <Pressable
@@ -650,7 +872,7 @@ export function VoiceExperienceView({
                 </Pressable>
                 <Pressable
                   onPress={() => setShowTextComposer(false)}
-                  style={styles.iconCircle}
+                  style={[styles.iconCircle, { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder }]}
                   accessibilityRole="button"
                   accessibilityLabel="Hide text input"
                 >
@@ -662,7 +884,7 @@ export function VoiceExperienceView({
                 <Pressable
                   onPress={() => setShowTextComposer(true)}
                   disabled={busyProcessing}
-                  style={styles.secondaryPill}
+                  style={[styles.secondaryPill, { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder }]}
                   accessibilityRole="button"
                   accessibilityLabel="Type instead of speaking"
                   testID="voice-type-toggle"
@@ -674,7 +896,7 @@ export function VoiceExperienceView({
                 {ctrl.interactionState === 'recording' ? (
                   <Pressable
                     onPress={() => void ctrl.cancelRecording()}
-                    style={styles.secondaryPill}
+                    style={[styles.secondaryPill, { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder }]}
                     accessibilityRole="button"
                     accessibilityLabel="Cancel recording"
                   >
@@ -686,7 +908,7 @@ export function VoiceExperienceView({
                 ) : ctrl.interactionState === 'playing_response' ? (
                   <Pressable
                     onPress={ctrl.stopPlayback}
-                    style={styles.secondaryPill}
+                    style={[styles.secondaryPill, { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder }]}
                     accessibilityRole="button"
                     accessibilityLabel="Stop AI speech"
                   >
@@ -697,7 +919,7 @@ export function VoiceExperienceView({
                   <Pressable
                     onPress={() => void ctrl.handleComplete('student_completed')}
                     disabled={busyProcessing}
-                    style={styles.secondaryPill}
+                    style={[styles.secondaryPill, { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder }]}
                     accessibilityRole="button"
                     accessibilityLabel="End session and view report"
                   >
@@ -873,14 +1095,66 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: DESIGN_TOKENS.spacing.lg,
-      gap: 14,
+      gap: 16,
+    },
+    statusBlock: {
+      alignItems: 'center',
+      gap: 10,
+    },
+    statusPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 7,
+      borderRadius: 9999,
+      borderWidth: 1,
+      ...Platform.select({
+        web: {
+          boxShadow: '0 2px 8px rgba(0,0,0,0.16)',
+        } as unknown as Record<string, unknown>,
+        default: {
+          elevation: 2,
+        },
+      }),
     },
     statusLabel: {
-      fontSize: 14,
+      fontSize: 13,
       fontWeight: '500',
-      color: colors.body,
-      textAlign: 'center',
       letterSpacing: -0.1,
+    },
+    statusDivider: {
+      width: 1,
+      height: 12,
+    },
+    statusTimer: {
+      fontSize: 12,
+      fontWeight: '500',
+      fontVariant: ['tabular-nums'],
+      fontFamily: Platform.select({
+        ios: 'Menlo',
+        android: 'monospace',
+        web: 'JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace',
+        default: 'monospace',
+      }),
+    },
+    statusMode: {
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    actionHint: {
+      fontSize: 12,
+      fontWeight: '500',
+      letterSpacing: 0.1,
+      textAlign: 'center',
+    },
+    stageTitle: {
+      fontSize: 15,
+      fontWeight: '500',
+      letterSpacing: -0.15,
+      textAlign: 'center',
+      maxWidth: 380,
+      paddingHorizontal: DESIGN_TOKENS.spacing.md,
     },
     errorBanner: {
       flexDirection: 'row',
@@ -914,7 +1188,7 @@ const createStyles = (colors: ThemeColors) =>
     captionSpacer: {
       width: '100%',
       alignItems: 'center',
-      marginTop: 4,
+      gap: 4,
       minHeight: 72,
     },
     bottomBar: {

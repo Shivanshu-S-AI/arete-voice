@@ -6,6 +6,7 @@ import { useTheme, useThemedStyles } from '@/src/lib/themeContext';
 
 export function VoiceCaptionArea({
   text,
+  muted = false,
   isPlaying,
   playbackCurrentTime,
   playbackDuration,
@@ -18,6 +19,7 @@ export function VoiceCaptionArea({
   onOpenCitation,
 }: {
   text: string | null;
+  muted?: boolean;
   isPlaying: boolean;
   playbackCurrentTime: number;
   playbackDuration: number;
@@ -29,7 +31,7 @@ export function VoiceCaptionArea({
   citations?: VoiceSourceReference[];
   onOpenCitation?: (docId: string, page: number) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
   const [expanded, setExpanded] = useState(false);
 
@@ -75,7 +77,13 @@ export function VoiceCaptionArea({
               ) : null}
             </Text>
           ) : (
-            <Text style={[styles.captionText, styles.spokenWords]} selectable>
+            <Text
+              style={[
+                styles.captionText,
+                muted ? { color: isDark ? '#8E96A4' : colors.body, fontSize: 14, lineHeight: 21 } : styles.spokenWords,
+              ]}
+              selectable
+            >
               {displayedWords.join(' ')}
               {!expanded && isLong ? '...' : ''}
             </Text>
