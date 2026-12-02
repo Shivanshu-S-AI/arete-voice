@@ -15,7 +15,7 @@ DEMO_PASSWORD = "AreteDemo123!"
 DEMO_USERS = [
     ("faculty@arete.local", "Dr. Asha Verma"),
     ("admin@arete.local", "Dean Meera Iyer"),
-    ("student@arete.local", "Aarav Sharma"),
+    ("student@arete.local", "Kabir Mehta"),
     ("student2@arete.local", "Maya Patel"),
 ]
 

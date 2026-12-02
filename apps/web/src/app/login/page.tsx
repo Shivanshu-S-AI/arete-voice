@@ -19,7 +19,7 @@ const DEMO_CREDENTIALS = {
   student: {
     email: 'student@arete.local',
     password: 'AreteDemo123!',
-    fullName: 'Aarav Sharma',
+    fullName: 'Kabir Mehta',
     institutionCode: 'ARETE-DEMO',
     devPersona: 'student-a',
   },
@@ -515,7 +515,7 @@ function LoginForm() {
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder={portal === 'student' ? 'Aarav Sharma' : 'Dr. Asha Verma'}
+                  placeholder={portal === 'student' ? 'Kabir Mehta' : 'Dr. Asha Verma'}
                   className="mt-1"
                 />
               </div>

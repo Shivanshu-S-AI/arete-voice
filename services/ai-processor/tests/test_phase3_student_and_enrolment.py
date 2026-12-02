@@ -184,7 +184,7 @@ def test_enrolment_code_student_flow_supplementary_and_isolation(tmp_path: Path)
         prof = client.patch(
             "/api/v1/student/profile",
             headers=stu_a_hdr,
-            json={"fullName": "Aarav Sharma", "preferredLanguage": "hi-en"},
+            json={"fullName": "Kabir Mehta", "preferredLanguage": "hi-en"},
         )
         assert prof.status_code == 200
         assert prof.json()["data"]["preferredLanguage"] == "hi-en"

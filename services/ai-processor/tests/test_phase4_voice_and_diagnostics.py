@@ -55,7 +55,7 @@ def _token(sub: str, email: str, role: str | None = None, name: str | None = Non
 
 def _setup_course_inside_client(client: TestClient) -> dict[str, Any]:
     fac_hdr = {"Authorization": f"Bearer {_token('fac-1', 'fac@univ.edu', 'faculty', 'Dr. Rao')}"}
-    stu_a_hdr = {"Authorization": f"Bearer {_token('stu-a', 'stua@univ.edu', name='Aarav')}"}
+    stu_a_hdr = {"Authorization": f"Bearer {_token('stu-a', 'stua@univ.edu', name='Kabir')}"}
     stu_b_hdr = {"Authorization": f"Bearer {_token('stu-b', 'stub@univ.edu', name='Diya')}"}
 
     inst = client.post(

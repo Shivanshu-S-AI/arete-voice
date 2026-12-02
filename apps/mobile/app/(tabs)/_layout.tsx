@@ -4,15 +4,15 @@ import { SymbolView } from 'expo-symbols';
 import { useTheme } from '@/src/lib/themeContext';
 
 export default function TabLayout() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.ink,
-        tabBarInactiveTintColor: colors.mute,
+        tabBarActiveTintColor: isDark ? '#F3F4F6' : colors.ink,
+        tabBarInactiveTintColor: isDark ? '#6B7280' : colors.mute,
         tabBarStyle: {
-          backgroundColor: colors.canvas,
-          borderTopColor: colors.hairline,
+          backgroundColor: isDark ? '#0B0D11' : colors.canvas,
+          borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : colors.hairline,
         },
         headerShown: false,
       }}

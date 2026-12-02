@@ -65,7 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setActor({
         userId: json.data.userId,
         email: json.data.email ?? 'student@arete.local',
-        fullName: 'Aarav Sharma',
+        fullName: 'Kabir Mehta',
         activeInstitutionId: json.data.institutionId ?? null,
         role: (json.data.role as UserRole | undefined) ?? 'student',
         membershipStatus: 'active',

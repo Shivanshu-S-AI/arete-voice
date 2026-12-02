@@ -34,7 +34,7 @@ DEV_PERSONAS = {
     "student-a": {
         "user_id": "44444444-4444-4444-8444-444444444444",
         "email": "student@arete.local",
-        "full_name": "Aarav Sharma",
+        "full_name": "Kabir Mehta",
         "role": "student",
     },
 }

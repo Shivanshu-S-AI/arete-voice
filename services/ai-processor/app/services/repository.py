@@ -717,7 +717,7 @@ class LocalDevRepository(AreteRepository):
             demo_profiles = [
                 ("11111111-1111-4111-8111-111111111111", "Dr. Asha Verma", "faculty.alpha@arete.local", 0),
                 ("33333333-3333-4333-8333-333333333333", "Dean Meera Iyer", "admin.alpha@arete.local", 0),
-                ("44444444-4444-4444-8444-444444444444", "Aarav Sharma", "student@arete.local", 1),
+                ("44444444-4444-4444-8444-444444444444", "Kabir Mehta", "student@arete.local", 1),
             ]
             for uid, fname, uemail, onboarded in demo_profiles:
                 self._conn.execute(

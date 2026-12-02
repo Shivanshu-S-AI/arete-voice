@@ -15,7 +15,7 @@ type AuthMode = 'sign_in' | 'sign_up' | 'reset';
 const DEMO_STUDENT = {
   email: 'student@arete.local',
   password: 'AreteDemo123!',
-  fullName: 'Aarav Sharma',
+  fullName: 'Kabir Mehta',
   institutionCode: 'ARETE-DEMO',
 };
 
@@ -274,7 +274,7 @@ export default function SignInScreen() {
             <TextInput
               value={fullName}
               onChangeText={setFullName}
-              placeholder="Aarav Sharma"
+              placeholder="Kabir Mehta"
               placeholderTextColor={colors.faint}
               autoCapitalize="words"
               style={styles.input}
