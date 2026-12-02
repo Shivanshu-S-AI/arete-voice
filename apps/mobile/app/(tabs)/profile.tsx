@@ -379,12 +379,12 @@ export default function ProfileScreen() {
                     style={[
                       styles.avatarCircle,
                       {
-                        backgroundColor: surface.itemBg,
-                        borderColor: surface.subtleBorder,
+                        backgroundColor: surface.tones.info.bg,
+                        borderColor: surface.tones.info.border,
                       },
                     ]}
                   >
-                    <Text style={[styles.avatarText, { color: surface.headingInk }]}>
+                    <Text style={[styles.avatarText, { color: surface.tones.info.text }]}>
                       {initials}
                     </Text>
                   </View>
@@ -411,8 +411,11 @@ export default function ProfileScreen() {
                     accessibilityLabel="Account actions"
                     accessibilityState={{ expanded: actionsMenuOpen }}
                     style={({ pressed }) => [
-                      styles.menuTrigger,
-                      { borderColor: surface.subtleBorder },
+                      styles.iconActionBtn,
+                      {
+                        backgroundColor: surface.itemBg,
+                        borderColor: surface.subtleBorder,
+                      },
                       surface.pointerCursor,
                       pressed && styles.pressedFade,
                     ]}
@@ -432,23 +435,41 @@ export default function ProfileScreen() {
                     ]}
                   >
                     <View style={styles.sectionHeaderRow}>
-                      <Text style={[styles.sectionTitle, { color: surface.headingInk }]}>
-                        Personal Information
-                      </Text>
+                      <View style={styles.titleWithBadge}>
+                        <View
+                          style={[
+                            styles.sectionIconBox,
+                            {
+                              backgroundColor: surface.tones.info.bg,
+                              borderColor: surface.tones.info.border,
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name="person-outline"
+                            size={15}
+                            color={surface.tones.info.text}
+                          />
+                        </View>
+                        <Text style={[styles.sectionTitle, { color: surface.headingInk }]}>
+                          Personal Information
+                        </Text>
+                      </View>
                       <Pressable
                         onPress={openEditModal}
                         accessibilityRole="button"
                         accessibilityLabel="Edit Profile"
                         style={({ pressed }) => [
-                          styles.inlineActionBtn,
+                          styles.iconActionBtn,
+                          {
+                            backgroundColor: surface.tones.info.bg,
+                            borderColor: surface.tones.info.border,
+                          },
                           surface.pointerCursor,
                           pressed && styles.pressedFade,
                         ]}
                       >
-                        <Ionicons name="create-outline" size={15} color={interactiveBlue} />
-                        <Text style={[styles.inlineActionText, { color: interactiveBlue }]}>
-                          Edit Profile
-                        </Text>
+                        <Ionicons name="create-outline" size={16} color={interactiveBlue} />
                       </Pressable>
                     </View>
 
@@ -459,9 +480,16 @@ export default function ProfileScreen() {
                           { borderBottomColor: surface.hairlineSep },
                         ]}
                       >
-                        <Text style={[styles.summaryLabel, { color: surface.mutedInk }]}>
-                          Full name
-                        </Text>
+                        <View style={styles.rowIconLabel}>
+                          <Ionicons
+                            name="person-circle-outline"
+                            size={16}
+                            color={surface.tones.info.text}
+                          />
+                          <Text style={[styles.summaryLabel, { color: surface.mutedInk }]}>
+                            Full name
+                          </Text>
+                        </View>
                         <Text
                           style={[
                             styles.summaryValue,
@@ -480,18 +508,32 @@ export default function ProfileScreen() {
                           { borderBottomColor: surface.hairlineSep },
                         ]}
                       >
-                        <Text style={[styles.summaryLabel, { color: surface.mutedInk }]}>
-                          Preferred voice language
-                        </Text>
+                        <View style={styles.rowIconLabel}>
+                          <Ionicons
+                            name="language-outline"
+                            size={16}
+                            color={surface.tones.warning.text}
+                          />
+                          <Text style={[styles.summaryLabel, { color: surface.mutedInk }]}>
+                            Preferred voice language
+                          </Text>
+                        </View>
                         <Text style={[styles.summaryValue, { color: surface.headingInk }]}>
                           {LANGUAGE_LABELS[currentLanguage] ?? currentLanguage}
                         </Text>
                       </View>
 
                       <View style={styles.summaryRowLast}>
-                        <Text style={[styles.summaryLabel, { color: surface.mutedInk }]}>
-                          Account role
-                        </Text>
+                        <View style={styles.rowIconLabel}>
+                          <Ionicons
+                            name="shield-checkmark-outline"
+                            size={16}
+                            color={surface.tones.success.text}
+                          />
+                          <Text style={[styles.summaryLabel, { color: surface.mutedInk }]}>
+                            Account role
+                          </Text>
+                        </View>
                         <Text style={[styles.summaryValue, { color: surface.headingInk }]}>
                           {ROLE_LABELS[primaryRole] ?? primaryRole}
                         </Text>
@@ -508,6 +550,21 @@ export default function ProfileScreen() {
                   >
                     <View style={styles.sectionHeaderRow}>
                       <View style={styles.sectionTitleCluster}>
+                        <View
+                          style={[
+                            styles.sectionIconBox,
+                            {
+                              backgroundColor: surface.tones.success.bg,
+                              borderColor: surface.tones.success.border,
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name="school-outline"
+                            size={15}
+                            color={surface.tones.success.text}
+                          />
+                        </View>
                         <Text style={[styles.sectionTitle, { color: surface.headingInk }]}>
                           Institution &amp; Courses
                         </Text>
@@ -521,15 +578,16 @@ export default function ProfileScreen() {
                         accessibilityRole="button"
                         accessibilityLabel="Join Course"
                         style={({ pressed }) => [
-                          styles.inlineActionBtn,
+                          styles.iconActionBtn,
+                          {
+                            backgroundColor: surface.tones.success.bg,
+                            borderColor: surface.tones.success.border,
+                          },
                           surface.pointerCursor,
                           pressed && styles.pressedFade,
                         ]}
                       >
-                        <Ionicons name="add" size={16} color={interactiveBlue} />
-                        <Text style={[styles.inlineActionText, { color: interactiveBlue }]}>
-                          Join Course
-                        </Text>
+                        <Ionicons name="add" size={18} color={surface.tones.success.text} />
                       </Pressable>
                     </View>
 
@@ -565,6 +623,21 @@ export default function ProfileScreen() {
                                   pressed && styles.pressedFade,
                                 ]}
                               >
+                                <View
+                                  style={[
+                                    styles.rowBadgeIcon,
+                                    {
+                                      backgroundColor: surface.tones.success.bg,
+                                      borderColor: surface.tones.success.border,
+                                    },
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name="business-outline"
+                                    size={15}
+                                    color={surface.tones.success.text}
+                                  />
+                                </View>
                                 <View style={styles.institutionTriggerMain}>
                                   <Text
                                     style={[styles.institutionName, { color: surface.headingInk }]}
@@ -670,6 +743,21 @@ export default function ProfileScreen() {
                                               pressed && styles.pressedFade,
                                             ]}
                                           >
+                                            <View
+                                              style={[
+                                                styles.rowBadgeIcon,
+                                                {
+                                                  backgroundColor: surface.tones.info.bg,
+                                                  borderColor: surface.tones.info.border,
+                                                },
+                                              ]}
+                                            >
+                                              <Ionicons
+                                                name="flask-outline"
+                                                size={15}
+                                                color={surface.tones.info.text}
+                                              />
+                                            </View>
                                             <View style={styles.courseTriggerMain}>
                                               <View style={styles.courseTitleLine}>
                                                 <Text
@@ -750,7 +838,7 @@ export default function ProfileScreen() {
                                                   <Ionicons
                                                     name="document-text-outline"
                                                     size={15}
-                                                    color={surface.monoMute}
+                                                    color={surface.tones.warning.text}
                                                   />
                                                   <Text
                                                     style={[
@@ -785,6 +873,11 @@ export default function ProfileScreen() {
                                                     pressed && styles.pressedFade,
                                                   ]}
                                                 >
+                                                  <Ionicons
+                                                    name="folder-open-outline"
+                                                    size={15}
+                                                    color={interactiveBlue}
+                                                  />
                                                   <Text
                                                     style={[
                                                       styles.inlineActionText,
@@ -1118,13 +1211,42 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  menuTrigger: {
+  iconActionBtn: {
     width: 34,
     height: 34,
     borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+  },
+  titleWithBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexShrink: 1,
+  },
+  sectionIconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowIconLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  rowBadgeIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   sectionBlock: {
     borderTopWidth: 1,
@@ -1141,8 +1263,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
+    alignItems: 'center',
+    gap: 10,
     flexWrap: 'wrap',
   },
   sectionTitle: {
