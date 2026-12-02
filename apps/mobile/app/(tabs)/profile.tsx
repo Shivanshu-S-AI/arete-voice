@@ -1,27 +1,53 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, router } from 'expo-router';
-import { type LanguagePreference } from '@arete/shared';
-import { useTheme } from '@/src/lib/themeContext';
-import { useStudentSurface } from '@/src/lib/studentSurface';
-import { ShellScreen } from '@/src/components/ShellScreen';
-import { StatusPill } from '@/src/components/StatusPill';
+import {
+  type EnrolledCourseSummary,
+  type LanguagePreference,
+  type MembershipStatus,
+  type UserRole,
+} from '@arete/shared';
+import { StudentTopBar } from '@/src/components/StudentTopBar';
 import {
   ActionButton,
-  HairlineCard,
   LoadingCard,
   StateNoticeCard,
 } from '@/src/components/ui';
 import { fetchStudentProfile, updateStudentProfile } from '@/src/lib/api';
 import { useAuth } from '@/src/lib/authContext';
+import { useStudentSurface } from '@/src/lib/studentSurface';
+import { useTheme } from '@/src/lib/themeContext';
 
 const LANGUAGES: Array<{ code: LanguagePreference; label: string }> = [
   { code: 'en', label: 'English' },
   { code: 'hi', label: 'Hindi' },
   { code: 'hi-en', label: 'Hinglish' },
 ];
+
+const LANGUAGE_LABELS: Record<LanguagePreference, string> = {
+  en: 'English',
+  hi: 'Hindi',
+  'hi-en': 'Hinglish',
+};
+
+const ROLE_LABELS: Record<UserRole, string> = {
+  student: 'Student',
+  faculty: 'Faculty',
+  institution_admin: 'Institution Admin',
+};
 
 function getInitials(name: string | null | undefined, email: string | null | undefined): string {
   const clean = (name ?? '').trim();
@@ -35,11 +61,27 @@ function getInitials(name: string | null | undefined, email: string | null | und
   return (email ?? 'ST').slice(0, 2).toUpperCase();
 }
 
+function formatMembershipStatus(status: MembershipStatus): string | null {
+  if (status === 'invited') return 'Invited';
+  if (status === 'suspended') return 'Suspended';
+  return null;
+}
+
+interface InstitutionGroup {
+  key: string;
+  institutionId: string | null;
+  name: string;
+  code: string | null;
+  roleLabel: string;
+  statusNote: string | null;
+  courses: EnrolledCourseSummary[];
+}
+
 export default function ProfileScreen() {
-  const { theme, setTheme, colors } = useTheme();
+  const { colors } = useTheme();
   const surface = useStudentSurface();
   const { width } = useWindowDimensions();
-  const isWide = width >= 900;
+  const isWide = width >= 760;
 
   const { actor, signOut, refreshSessionActor } = useAuth();
   const queryClient = useQueryClient();
@@ -50,652 +92,1334 @@ export default function ProfileScreen() {
     enabled: Boolean(actor),
   });
 
-  const [fullName, setFullName] = useState('');
-  const [preferredLanguage, setPreferredLanguage] = useState<LanguagePreference>('en');
-  const [saving, setSaving] = useState(false);
+  // Page feedback & interactive modals/accordions
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const [draftLanguage, setDraftLanguage] = useState<LanguagePreference>('en');
+  const [saving, setSaving] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
 
+  const [expandedInstitutions, setExpandedInstitutions] = useState<Record<string, boolean>>({});
+  const [expandedCourses, setExpandedCourses] = useState<Record<string, boolean>>({});
+
+  const profileData = profileQuery.data;
+
+  // Keep draft inputs synced only while the modal is closed
   useEffect(() => {
-    if (profileQuery.data?.profile) {
-      setFullName(profileQuery.data.profile.fullName ?? '');
-      setPreferredLanguage(profileQuery.data.profile.preferredLanguage ?? 'en');
+    if (!editModalOpen && profileData?.profile) {
+      setDraftName(profileData.profile.fullName ?? '');
+      setDraftLanguage(profileData.profile.preferredLanguage ?? 'en');
     }
-  }, [profileQuery.data]);
+  }, [editModalOpen, profileData]);
 
-  async function handleSave() {
+  const currentFullName = profileData?.profile.fullName ?? actor?.fullName ?? null;
+  const currentLanguage = profileData?.profile.preferredLanguage ?? 'en';
+  const currentEmail = profileData?.profile.email ?? actor?.email ?? '';
+  const primaryRole: UserRole =
+    profileData?.memberships[0]?.membership.role ?? actor?.role ?? 'student';
+
+  // Group enrolled courses under each institution membership cleanly (supporting multiple institutions & ungrouped courses)
+  const institutionGroups = useMemo<InstitutionGroup[]>(() => {
+    if (!profileData) return [];
+    const grouped = new Map<string, InstitutionGroup>();
+
+    for (const entry of profileData.memberships) {
+      const instId = entry.institution?.id ?? entry.membership.institutionId;
+      const key = instId || entry.membership.id;
+      grouped.set(key, {
+        key,
+        institutionId: instId ?? null,
+        name: entry.institution?.name ?? 'Institution',
+        code: entry.institution?.code ?? null,
+        roleLabel: ROLE_LABELS[entry.membership.role] ?? entry.membership.role,
+        statusNote: formatMembershipStatus(entry.membership.status),
+        courses: [],
+      });
+    }
+
+    const ungroupedCourses: EnrolledCourseSummary[] = [];
+    for (const courseSummary of profileData.enrolledCourses) {
+      const instId = courseSummary.institution?.id ?? courseSummary.course.institutionId;
+      const existing = instId ? grouped.get(instId) : undefined;
+      if (existing) {
+        existing.courses.push(courseSummary);
+      } else if (courseSummary.institution) {
+        const createdKey = courseSummary.institution.id;
+        const createdGroup: InstitutionGroup = {
+          key: createdKey,
+          institutionId: courseSummary.institution.id,
+          name: courseSummary.institution.name,
+          code: courseSummary.institution.code,
+          roleLabel: ROLE_LABELS[primaryRole] ?? 'Student',
+          statusNote: null,
+          courses: [courseSummary],
+        };
+        grouped.set(createdKey, createdGroup);
+      } else {
+        ungroupedCourses.push(courseSummary);
+      }
+    }
+
+    const result = Array.from(grouped.values());
+    if (ungroupedCourses.length > 0) {
+      result.push({
+        key: 'other-courses',
+        institutionId: null,
+        name: 'Other Enrolled Courses',
+        code: null,
+        roleLabel: ROLE_LABELS[primaryRole] ?? 'Student',
+        statusNote: null,
+        courses: ungroupedCourses,
+      });
+    }
+    return result;
+  }, [profileData, primaryRole]);
+
+  function openEditModal() {
+    setModalError(null);
+    setDraftName(currentFullName ?? '');
+    setDraftLanguage(currentLanguage);
+    setEditModalOpen(true);
+  }
+
+  function closeEditModal() {
+    if (saving) return;
+    setModalError(null);
+    setEditModalOpen(false);
+  }
+
+  async function handleSaveProfile() {
+    setModalError(null);
     setFeedback(null);
     setSaving(true);
     try {
       await updateStudentProfile({
-        fullName: fullName.trim() || null,
-        preferredLanguage,
+        fullName: draftName.trim() || null,
+        preferredLanguage: draftLanguage,
       });
       await refreshSessionActor();
       await queryClient.invalidateQueries({ queryKey: ['student-profile'] });
       await queryClient.invalidateQueries({ queryKey: ['student-dashboard'] });
-      setFeedback({ tone: 'ok', text: 'Profile updated cleanly.' });
+      setEditModalOpen(false);
+      setFeedback({ tone: 'ok', text: 'Profile updated.' });
     } catch (err) {
-      setFeedback({
-        tone: 'error',
-        text: err instanceof Error ? err.message : 'Unable to update profile.',
-      });
+      setModalError(err instanceof Error ? err.message : 'Unable to update profile.');
     } finally {
       setSaving(false);
     }
   }
 
-  const profileData = profileQuery.data;
-  const initials = getInitials(fullName || actor?.fullName, actor?.email);
+  function toggleInstitution(key: string) {
+    setExpandedInstitutions((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  function toggleCourse(courseId: string) {
+    setExpandedCourses((prev) => ({ ...prev, [courseId]: !prev[courseId] }));
+  }
+
+  const interactiveBlue = surface.tones.info.text;
+  const initials = getInitials(currentFullName, currentEmail);
+  const totalInstitutions = institutionGroups.filter((g) => g.institutionId !== null).length;
+  const totalCourses = profileData?.enrolledCourses.length ?? 0;
+
+  const institutionCountSummary = [
+    totalInstitutions > 0
+      ? `${totalInstitutions} ${totalInstitutions === 1 ? 'institution' : 'institutions'}`
+      : null,
+    `${totalCourses} ${totalCourses === 1 ? 'course' : 'courses'}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <ShellScreen
-      eyebrow="YOUR ACCOUNT"
-      section="PROFILE"
-      title="Your Account"
-      subtitle="Manage your name, language, and courses."
-      headerRight={
-        <StatusPill
-          label={actor ? 'Signed In' : 'Signed Out'}
-          icon={actor ? 'checkmark-circle-outline' : 'person-outline'}
-          tone={actor ? 'success' : 'warn'}
-        />
-      }
-      refreshing={profileQuery.isRefetching}
-      onRefresh={() => {
-        if (actor) void profileQuery.refetch();
-      }}
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: surface.pageBg }]}
+      edges={['left', 'right', 'top']}
     >
-      {actor && profileQuery.isLoading ? (
-        <LoadingCard label="Loading profile and enrolments..." />
-      ) : null}
+      {/* Existing top navigation & theme toggle; redundant Online badge omitted on Profile */}
+      <StudentTopBar section="PROFILE" showOnlineStatus={false} />
 
-      {actor && profileQuery.isError ? (
-        <StateNoticeCard
-          title="Unable to Load Profile"
-          tone="error"
-          message={(profileQuery.error as Error).message}
-          actionLabel="Retry"
-          onAction={() => void profileQuery.refetch()}
-        />
-      ) : null}
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: isWide ? 28 : 16, paddingTop: isWide ? 32 : 20 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={profileQuery.isRefetching}
+            onRefresh={() => {
+              if (actor) void profileQuery.refetch();
+            }}
+            tintColor={surface.headingInk}
+          />
+        }
+      >
+        <View style={styles.container}>
+          {/* A. Page Header */}
+          <View style={styles.pageHeader}>
+            <Text style={[styles.pageTitle, { color: surface.headingInk }]}>Your Profile</Text>
+            <Text style={[styles.pageSubtitle, { color: surface.mutedInk }]}>
+              Manage your personal information and learning preferences.
+            </Text>
+          </View>
 
-      {feedback ? (
-        <StateNoticeCard
-          title={feedback.tone === 'ok' ? 'Saved' : 'Update Error'}
-          message={feedback.text}
-          tone={feedback.tone === 'error' ? 'error' : 'neutral'}
-        />
-      ) : null}
-
-      <View style={isWide ? styles.bentoGrid : styles.bentoStack}>
-        {/* Left Column (7 cols): Profile Details + Institution & Courses */}
-        <View style={isWide ? styles.leftCol : styles.fullWidthCol}>
-          {actor && profileData ? (
-            <>
-              <HairlineCard>
-                <View style={styles.rowBetween}>
-                  <View style={styles.titleWithBadge}>
-                    <View
-                      style={[
-                        styles.sectionIconBox,
-                        {
-                          backgroundColor: surface.tones.info.bg,
-                          borderColor: surface.tones.info.border,
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name="person-outline"
-                        size={15}
-                        color={surface.tones.info.text}
-                      />
-                    </View>
-                    <Text style={[styles.sectionHeading, { color: surface.headingInk }]}>
-                      Profile Details
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.field}>
-                  <Text
-                    style={[
-                      styles.monoLabel,
-                      { color: surface.monoMute, fontFamily: surface.monoFont },
-                    ]}
-                  >
-                    FULL NAME
-                  </Text>
-                  <TextInput
-                    value={fullName}
-                    onChangeText={setFullName}
-                    placeholder="Your full name"
-                    placeholderTextColor={surface.monoMute}
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: surface.nestedBg,
-                        borderColor: surface.subtleBorder,
-                        color: surface.headingInk,
-                      },
-                    ]}
-                  />
-                </View>
-
-                <View style={styles.field}>
-                  <Text
-                    style={[
-                      styles.monoLabel,
-                      { color: surface.monoMute, fontFamily: surface.monoFont },
-                    ]}
-                  >
-                    PREFERRED VOICE LANGUAGE
-                  </Text>
-                  <View style={styles.chipRow}>
-                    {LANGUAGES.map((lang) => {
-                      const active = preferredLanguage === lang.code;
-                      return (
-                        <Pressable
-                          key={lang.code}
-                          onPress={() => setPreferredLanguage(lang.code)}
-                          style={[
-                            styles.chip,
-                            {
-                              backgroundColor: active ? colors.primary : surface.itemBg,
-                              borderColor: active ? colors.primary : surface.subtleBorder,
-                            },
-                            surface.pointerCursor,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.chipText,
-                              { color: active ? colors.onPrimary : surface.headingInk },
-                            ]}
-                          >
-                            {lang.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                <View style={styles.btnStart}>
-                  <ActionButton
-                    label="Save Profile"
-                    icon="checkmark"
-                    onPress={() => void handleSave()}
-                    loading={saving}
-                  />
-                </View>
-              </HairlineCard>
-
-              <HairlineCard>
-                <View style={styles.rowBetween}>
-                  <View style={styles.titleWithBadge}>
-                    <View
-                      style={[
-                        styles.sectionIconBox,
-                        {
-                          backgroundColor: surface.tones.success.bg,
-                          borderColor: surface.tones.success.border,
-                        },
-                      ]}
-                    >
-                      <Ionicons
-                        name="school-outline"
-                        size={15}
-                        color={surface.tones.success.text}
-                      />
-                    </View>
-                    <Text style={[styles.sectionHeading, { color: surface.headingInk }]}>
-                      Institution &amp; Courses
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    onPress={() => router.push('/(auth)/onboarding')}
-                    style={[
-                      styles.smallOutlineBtn,
-                      {
-                        backgroundColor: surface.itemBg,
-                        borderColor: surface.subtleBorder,
-                      },
-                      surface.pointerCursor,
-                    ]}
-                  >
-                    <Ionicons name="add" size={14} color={surface.headingInk} />
-                    <Text style={[styles.smallOutlineText, { color: surface.headingInk }]}>
-                      Join Course
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {profileData.memberships.length === 0 ? (
-                  <Text style={[styles.bodyText, { color: surface.mutedInk }]}>
-                    No institutional membership yet. Join a course with a faculty-issued enrolment
-                    code.
-                  </Text>
-                ) : (
-                  <View style={styles.list}>
-                    {profileData.memberships.map((m) => (
-                      <View
-                        key={m.membership.id}
-                        style={[
-                          styles.nestedItem,
-                          {
-                            backgroundColor: surface.nestedBg,
-                            borderColor: surface.subtleBorder,
-                          },
-                        ]}
-                      >
-                        <View style={styles.rowBetween}>
-                          <Text style={[styles.itemTitle, { color: surface.headingInk }]}>
-                            {m.institution?.name ?? 'Institution'}
-                          </Text>
-                          {m.institution?.code ? (
-                            <StatusPill label={m.institution.code} tone="neutral" />
-                          ) : null}
-                        </View>
-                        <Text
-                          style={[
-                            styles.monoSmall,
-                            { color: surface.monoMute, fontFamily: surface.monoFont },
-                          ]}
-                        >
-                          Role: {m.membership.role} · Status: {m.membership.status}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-
-                {profileData.enrolledCourses.length > 0 ? (
-                  <View
-                    style={[
-                      styles.subSection,
-                      { borderTopColor: surface.hairlineSep },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.monoLabel,
-                        { color: surface.monoMute, fontFamily: surface.monoFont },
-                      ]}
-                    >
-                      PERSONAL SUPPLEMENTARY NOTES
-                    </Text>
-                    {profileData.enrolledCourses.map((ec) => (
-                      <Pressable
-                        key={ec.course.id}
-                        onPress={() => router.push(`/courses/${ec.course.id}/supplementary`)}
-                        style={({ pressed }) => [
-                          styles.nestedItem,
-                          {
-                            backgroundColor: surface.nestedBg,
-                            borderColor: surface.subtleBorder,
-                          },
-                          surface.pointerCursor,
-                          pressed && { opacity: 0.85 },
-                        ]}
-                      >
-                        <View style={styles.rowBetween}>
-                          <Text style={[styles.itemTitle, { color: surface.headingInk }]}>
-                            {ec.course.code} · {ec.course.title}
-                          </Text>
-                          <StatusPill
-                            label={`${ec.supplementaryDocumentCount} notes`}
-                            tone="neutral"
-                          />
-                        </View>
-                        <Text style={[styles.linkText, { color: surface.tones.info.text }]}>
-                          Open Personal Note Uploads →
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
-              </HairlineCard>
-            </>
-          ) : !actor ? (
-            <HairlineCard>
-              <Text style={[styles.sectionHeading, { color: surface.headingInk }]}>
-                Student Account
+          {!actor ? (
+            <View
+              style={[
+                styles.sectionBlock,
+                { borderTopColor: surface.hairlineSep },
+              ]}
+            >
+              <Text style={[styles.sectionTitle, { color: surface.headingInk }]}>
+                Sign in required
               </Text>
               <Text style={[styles.bodyText, { color: surface.mutedInk }]}>
-                Sign in to manage your student profile, voice language preferences, and enrolled
-                courses.
+                Sign in with your student account to view your profile, courses, and personal notes.
               </Text>
               <Link href="/(auth)/sign-in" asChild>
-                <Pressable style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.primaryBtn,
+                    { backgroundColor: colors.primary },
+                    surface.pointerCursor,
+                    pressed && styles.pressedFade,
+                  ]}
+                >
                   <Text style={[styles.primaryBtnText, { color: colors.onPrimary }]}>
                     Sign In or Create Account
                   </Text>
                 </Pressable>
               </Link>
-            </HairlineCard>
-          ) : null}
-        </View>
-
-        {/* Right Column (5 cols): Account Identity & Appearance */}
-        <View style={isWide ? styles.rightCol : styles.fullWidthCol}>
-          <HairlineCard>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.sectionHeadingSm, { color: surface.headingInk }]}>
-                Account
-              </Text>
-              <StatusPill
-                label={actor ? 'Active' : 'Guest'}
-                tone={actor ? 'success' : 'neutral'}
-              />
             </View>
+          ) : null}
 
-            {actor ? (
-              <>
-                <View
-                  style={[
-                    styles.identityCard,
-                    {
-                      backgroundColor: surface.nestedBg,
-                      borderColor: surface.subtleBorder,
-                    },
-                  ]}
-                >
+          {actor && profileQuery.isLoading ? (
+            <LoadingCard label="Loading profile..." />
+          ) : null}
+
+          {actor && profileQuery.isError ? (
+            <StateNoticeCard
+              title="Unable to load profile"
+              tone="error"
+              message={(profileQuery.error as Error).message}
+              actionLabel="Retry"
+              onAction={() => void profileQuery.refetch()}
+            />
+          ) : null}
+
+          {feedback ? (
+            <View
+              style={[
+                styles.inlineNotice,
+                {
+                  backgroundColor:
+                    feedback.tone === 'ok' ? surface.tones.success.bg : surface.tones.danger.bg,
+                  borderColor:
+                    feedback.tone === 'ok'
+                      ? surface.tones.success.border
+                      : surface.tones.danger.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name={feedback.tone === 'ok' ? 'checkmark-circle-outline' : 'alert-circle-outline'}
+                size={16}
+                color={
+                  feedback.tone === 'ok'
+                    ? surface.tones.success.text
+                    : surface.tones.danger.text
+                }
+              />
+              <Text
+                style={[
+                  styles.inlineNoticeText,
+                  {
+                    color:
+                      feedback.tone === 'ok'
+                        ? surface.tones.success.text
+                        : surface.tones.danger.text,
+                  },
+                ]}
+              >
+                {feedback.text}
+              </Text>
+              <Pressable
+                onPress={() => setFeedback(null)}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss notice"
+                style={surface.pointerCursor}
+              >
+                <Ionicons
+                  name="close"
+                  size={15}
+                  color={
+                    feedback.tone === 'ok'
+                      ? surface.tones.success.text
+                      : surface.tones.danger.text
+                  }
+                />
+              </Pressable>
+            </View>
+          ) : null}
+
+          {actor ? (
+            <>
+              {/* B. Profile Identity */}
+              <View
+                style={[
+                  styles.identitySection,
+                  { borderTopColor: surface.hairlineSep },
+                ]}
+              >
+                <View style={styles.identityLeft}>
                   <View
                     style={[
                       styles.avatarCircle,
                       {
-                        backgroundColor: surface.tones.info.bg,
-                        borderColor: surface.tones.info.border,
+                        backgroundColor: surface.itemBg,
+                        borderColor: surface.subtleBorder,
                       },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.avatarText,
-                        { color: surface.tones.info.text, fontFamily: surface.monoFont },
-                      ]}
-                    >
+                    <Text style={[styles.avatarText, { color: surface.headingInk }]}>
                       {initials}
                     </Text>
                   </View>
-                  <View style={styles.flex1}>
+                  <View style={styles.identityTextCol}>
                     <Text
                       numberOfLines={1}
-                      style={[styles.itemTitle, { color: surface.headingInk }]}
+                      style={[styles.identityName, { color: surface.headingInk }]}
                     >
-                      {fullName || actor.fullName || 'Student'}
+                      {currentFullName || 'Student'}
                     </Text>
                     <Text
                       numberOfLines={1}
-                      style={[
-                        styles.monoSmall,
-                        { color: surface.monoMute, fontFamily: surface.monoFont },
-                      ]}
+                      style={[styles.identityEmail, { color: surface.mutedInk }]}
                     >
-                      {actor.email}
+                      {currentEmail}
                     </Text>
                   </View>
                 </View>
 
-                <ActionButton
-                  label="Sign Out"
-                  icon="log-out-outline"
-                  variant="secondary"
-                  onPress={() => void signOut()}
-                />
-              </>
-            ) : (
-              <Text style={[styles.bodyText, { color: surface.mutedInk }]}>
-                Not signed in yet. Open sign-in to access your courses.
-              </Text>
-            )}
-          </HairlineCard>
-
-          <HairlineCard>
-            <View style={styles.rowBetween}>
-              <View style={styles.titleWithBadge}>
-                <View
-                  style={[
-                    styles.sectionIconBox,
-                    {
-                      backgroundColor: surface.tones.warning.bg,
-                      borderColor: surface.tones.warning.border,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name={theme === 'dark' ? 'moon-outline' : 'sunny-outline'}
-                    size={15}
-                    color={surface.tones.warning.text}
-                  />
+                <View style={styles.actionsWrap}>
+                  <Pressable
+                    onPress={() => setActionsMenuOpen((prev) => !prev)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Account actions"
+                    accessibilityState={{ expanded: actionsMenuOpen }}
+                    style={({ pressed }) => [
+                      styles.menuTrigger,
+                      { borderColor: surface.subtleBorder },
+                      surface.pointerCursor,
+                      pressed && styles.pressedFade,
+                    ]}
+                  >
+                    <Ionicons name="ellipsis-horizontal" size={16} color={surface.mutedInk} />
+                  </Pressable>
                 </View>
-                <Text style={[styles.sectionHeadingSm, { color: surface.headingInk }]}>
-                  Appearance
+              </View>
+
+              {/* C. Personal Information (Read-only summary + Edit Profile modal trigger) */}
+              {profileData ? (
+                <>
+                  <View
+                    style={[
+                      styles.sectionBlock,
+                      { borderTopColor: surface.hairlineSep },
+                    ]}
+                  >
+                    <View style={styles.sectionHeaderRow}>
+                      <Text style={[styles.sectionTitle, { color: surface.headingInk }]}>
+                        Personal Information
+                      </Text>
+                      <Pressable
+                        onPress={openEditModal}
+                        accessibilityRole="button"
+                        accessibilityLabel="Edit Profile"
+                        style={({ pressed }) => [
+                          styles.inlineActionBtn,
+                          surface.pointerCursor,
+                          pressed && styles.pressedFade,
+                        ]}
+                      >
+                        <Ionicons name="create-outline" size={15} color={interactiveBlue} />
+                        <Text style={[styles.inlineActionText, { color: interactiveBlue }]}>
+                          Edit Profile
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    <View style={styles.summaryList}>
+                      <View
+                        style={[
+                          styles.summaryRow,
+                          { borderBottomColor: surface.hairlineSep },
+                        ]}
+                      >
+                        <Text style={[styles.summaryLabel, { color: surface.mutedInk }]}>
+                          Full name
+                        </Text>
+                        <Text
+                          style={[
+                            styles.summaryValue,
+                            {
+                              color: currentFullName ? surface.headingInk : surface.monoMute,
+                            },
+                          ]}
+                        >
+                          {currentFullName || 'Not set'}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.summaryRow,
+                          { borderBottomColor: surface.hairlineSep },
+                        ]}
+                      >
+                        <Text style={[styles.summaryLabel, { color: surface.mutedInk }]}>
+                          Preferred voice language
+                        </Text>
+                        <Text style={[styles.summaryValue, { color: surface.headingInk }]}>
+                          {LANGUAGE_LABELS[currentLanguage] ?? currentLanguage}
+                        </Text>
+                      </View>
+
+                      <View style={styles.summaryRowLast}>
+                        <Text style={[styles.summaryLabel, { color: surface.mutedInk }]}>
+                          Account role
+                        </Text>
+                        <Text style={[styles.summaryValue, { color: surface.headingInk }]}>
+                          {ROLE_LABELS[primaryRole] ?? primaryRole}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* D. Institution & Courses + E. Course-specific Personal Notes */}
+                  <View
+                    style={[
+                      styles.sectionBlock,
+                      { borderTopColor: surface.hairlineSep },
+                    ]}
+                  >
+                    <View style={styles.sectionHeaderRow}>
+                      <View style={styles.sectionTitleCluster}>
+                        <Text style={[styles.sectionTitle, { color: surface.headingInk }]}>
+                          Institution &amp; Courses
+                        </Text>
+                        <Text style={[styles.countHint, { color: surface.monoMute }]}>
+                          {institutionCountSummary}
+                        </Text>
+                      </View>
+
+                      <Pressable
+                        onPress={() => router.push('/(auth)/onboarding')}
+                        accessibilityRole="button"
+                        accessibilityLabel="Join Course"
+                        style={({ pressed }) => [
+                          styles.inlineActionBtn,
+                          surface.pointerCursor,
+                          pressed && styles.pressedFade,
+                        ]}
+                      >
+                        <Ionicons name="add" size={16} color={interactiveBlue} />
+                        <Text style={[styles.inlineActionText, { color: interactiveBlue }]}>
+                          Join Course
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {institutionGroups.length === 0 ? (
+                      <Text style={[styles.bodyText, { color: surface.mutedInk }]}>
+                        No institutions or courses joined yet. Use Join Course to enter an
+                        enrolment code.
+                      </Text>
+                    ) : (
+                      <View style={styles.accordionGroup}>
+                        {institutionGroups.map((group, idx) => {
+                          const isExpanded = Boolean(expandedInstitutions[group.key]);
+                          const isLastInst = idx === institutionGroups.length - 1;
+                          return (
+                            <View
+                              key={group.key}
+                              style={[
+                                styles.institutionItem,
+                                !isLastInst && {
+                                  borderBottomWidth: 1,
+                                  borderBottomColor: surface.hairlineSep,
+                                },
+                              ]}
+                            >
+                              <Pressable
+                                onPress={() => toggleInstitution(group.key)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${group.name}, ${group.roleLabel}`}
+                                accessibilityState={{ expanded: isExpanded }}
+                                style={({ pressed }) => [
+                                  styles.institutionTrigger,
+                                  surface.pointerCursor,
+                                  pressed && styles.pressedFade,
+                                ]}
+                              >
+                                <View style={styles.institutionTriggerMain}>
+                                  <Text
+                                    style={[styles.institutionName, { color: surface.headingInk }]}
+                                  >
+                                    {group.name}
+                                  </Text>
+                                  <View style={styles.institutionMetaRow}>
+                                    <Text style={[styles.metaMuted, { color: surface.mutedInk }]}>
+                                      {group.roleLabel}
+                                    </Text>
+                                    {group.code ? (
+                                      <>
+                                        <Text style={[styles.metaDot, { color: surface.monoMute }]}>
+                                          ·
+                                        </Text>
+                                        <Text
+                                          style={[
+                                            styles.metaMono,
+                                            { color: surface.monoMute, fontFamily: surface.monoFont },
+                                          ]}
+                                        >
+                                          {group.code}
+                                        </Text>
+                                      </>
+                                    ) : null}
+                                    <Text style={[styles.metaDot, { color: surface.monoMute }]}>
+                                      ·
+                                    </Text>
+                                    <Text style={[styles.metaMuted, { color: surface.mutedInk }]}>
+                                      {group.courses.length}{' '}
+                                      {group.courses.length === 1 ? 'course' : 'courses'}
+                                    </Text>
+                                    {group.statusNote ? (
+                                      <>
+                                        <Text style={[styles.metaDot, { color: surface.monoMute }]}>
+                                          ·
+                                        </Text>
+                                        <Text
+                                          style={[
+                                            styles.metaMuted,
+                                            { color: surface.tones.warning.text },
+                                          ]}
+                                        >
+                                          {group.statusNote}
+                                        </Text>
+                                      </>
+                                    ) : null}
+                                  </View>
+                                </View>
+
+                                <Ionicons
+                                  name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                                  size={16}
+                                  color={surface.monoMute}
+                                />
+                              </Pressable>
+
+                              {isExpanded ? (
+                                <View
+                                  style={[
+                                    styles.institutionBody,
+                                    { borderLeftColor: surface.subtleBorder },
+                                  ]}
+                                >
+                                  {group.courses.length === 0 ? (
+                                    <Text style={[styles.emptyInline, { color: surface.mutedInk }]}>
+                                      No enrolled courses under this institution yet.
+                                    </Text>
+                                  ) : (
+                                    group.courses.map((ec, cIdx) => {
+                                      const courseExpanded = Boolean(expandedCourses[ec.course.id]);
+                                      const isLastCourse = cIdx === group.courses.length - 1;
+                                      const noteCount = ec.supplementaryDocumentCount;
+                                      const courseMetaParts = [
+                                        `${ec.publishedSubjectCount} ${
+                                          ec.publishedSubjectCount === 1 ? 'subject' : 'subjects'
+                                        }`,
+                                        `${ec.publishedTopicCount} ${
+                                          ec.publishedTopicCount === 1 ? 'topic' : 'topics'
+                                        }`,
+                                        ec.course.academicTerm,
+                                      ].filter(Boolean);
+
+                                      return (
+                                        <View
+                                          key={ec.course.id}
+                                          style={[
+                                            styles.courseItem,
+                                            !isLastCourse && {
+                                              borderBottomWidth: 1,
+                                              borderBottomColor: surface.hairlineSep,
+                                            },
+                                          ]}
+                                        >
+                                          <Pressable
+                                            onPress={() => toggleCourse(ec.course.id)}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={`${ec.course.code} ${ec.course.title}`}
+                                            accessibilityState={{ expanded: courseExpanded }}
+                                            style={({ pressed }) => [
+                                              styles.courseTrigger,
+                                              surface.pointerCursor,
+                                              pressed && styles.pressedFade,
+                                            ]}
+                                          >
+                                            <View style={styles.courseTriggerMain}>
+                                              <View style={styles.courseTitleLine}>
+                                                <Text
+                                                  style={[
+                                                    styles.courseCode,
+                                                    {
+                                                      color: interactiveBlue,
+                                                      fontFamily: surface.monoFont,
+                                                    },
+                                                  ]}
+                                                >
+                                                  {ec.course.code}
+                                                </Text>
+                                                <Text
+                                                  numberOfLines={1}
+                                                  style={[
+                                                    styles.courseTitle,
+                                                    { color: surface.headingInk },
+                                                  ]}
+                                                >
+                                                  {ec.course.title}
+                                                </Text>
+                                              </View>
+                                              <Text
+                                                style={[
+                                                  styles.metaMuted,
+                                                  { color: surface.mutedInk },
+                                                ]}
+                                              >
+                                                {courseMetaParts.join(' · ')}
+                                              </Text>
+                                            </View>
+
+                                            <Ionicons
+                                              name={courseExpanded ? 'chevron-up' : 'chevron-down'}
+                                              size={15}
+                                              color={surface.monoMute}
+                                            />
+                                          </Pressable>
+
+                                          {courseExpanded ? (
+                                            <View
+                                              style={[
+                                                styles.courseDetails,
+                                                {
+                                                  backgroundColor: surface.nestedBg,
+                                                  borderColor: surface.hairlineSep,
+                                                },
+                                              ]}
+                                            >
+                                              <View style={styles.courseStatsLine}>
+                                                <Text
+                                                  style={[
+                                                    styles.metaMuted,
+                                                    { color: surface.mutedInk },
+                                                  ]}
+                                                >
+                                                  {ec.publishedObjectiveCount}{' '}
+                                                  {ec.publishedObjectiveCount === 1
+                                                    ? 'objective'
+                                                    : 'objectives'}{' '}
+                                                  · {ec.publishedMaterialCount}{' '}
+                                                  {ec.publishedMaterialCount === 1
+                                                    ? 'course file'
+                                                    : 'course files'}
+                                                  {ec.programme ? ` · ${ec.programme.title}` : ''}
+                                                </Text>
+                                              </View>
+
+                                              {/* E. Course-specific Personal Supplementary Notes */}
+                                              <View
+                                                style={[
+                                                  styles.notesRow,
+                                                  { borderTopColor: surface.hairlineSep },
+                                                ]}
+                                              >
+                                                <View style={styles.notesInfoCluster}>
+                                                  <Ionicons
+                                                    name="document-text-outline"
+                                                    size={15}
+                                                    color={surface.monoMute}
+                                                  />
+                                                  <Text
+                                                    style={[
+                                                      styles.notesCountText,
+                                                      {
+                                                        color:
+                                                          noteCount > 0
+                                                            ? surface.headingInk
+                                                            : surface.mutedInk,
+                                                      },
+                                                    ]}
+                                                  >
+                                                    {noteCount > 0
+                                                      ? `${noteCount} personal ${
+                                                          noteCount === 1 ? 'note' : 'notes'
+                                                        }`
+                                                      : 'No personal notes'}
+                                                  </Text>
+                                                </View>
+
+                                                <Pressable
+                                                  onPress={() =>
+                                                    router.push(
+                                                      `/courses/${ec.course.id}/supplementary`
+                                                    )
+                                                  }
+                                                  accessibilityRole="button"
+                                                  accessibilityLabel={`Manage personal notes for ${ec.course.code}`}
+                                                  style={({ pressed }) => [
+                                                    styles.inlineActionBtn,
+                                                    surface.pointerCursor,
+                                                    pressed && styles.pressedFade,
+                                                  ]}
+                                                >
+                                                  <Text
+                                                    style={[
+                                                      styles.inlineActionText,
+                                                      { color: interactiveBlue },
+                                                    ]}
+                                                  >
+                                                    {noteCount > 0
+                                                      ? 'View Notes'
+                                                      : 'Manage Personal Notes'}
+                                                  </Text>
+                                                  <Ionicons
+                                                    name="arrow-forward"
+                                                    size={13}
+                                                    color={interactiveBlue}
+                                                  />
+                                                </Pressable>
+                                              </View>
+                                            </View>
+                                          ) : null}
+                                        </View>
+                                      );
+                                    })
+                                  )}
+                                </View>
+                              ) : null}
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </View>
+      </ScrollView>
+
+      {/* Subtle Account Actions Menu (Sign Out) */}
+      <Modal
+        visible={actionsMenuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setActionsMenuOpen(false)}
+      >
+        <Pressable
+          style={styles.menuBackdrop}
+          onPress={() => setActionsMenuOpen(false)}
+        >
+          <View
+            style={[
+              styles.menuSheet,
+              {
+                backgroundColor: surface.cardBg,
+                borderColor: surface.subtleBorder,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.menuHeader,
+                { borderBottomColor: surface.hairlineSep },
+              ]}
+            >
+              <Text style={[styles.menuTitle, { color: surface.headingInk }]}>
+                Account Actions
+              </Text>
+              <Pressable
+                onPress={() => setActionsMenuOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close menu"
+                style={surface.pointerCursor}
+              >
+                <Ionicons name="close" size={16} color={surface.monoMute} />
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={() => {
+                setActionsMenuOpen(false);
+                void signOut();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Sign Out"
+              style={({ pressed }) => [
+                styles.menuRow,
+                surface.pointerCursor,
+                pressed && styles.pressedFade,
+              ]}
+            >
+              <Ionicons
+                name="log-out-outline"
+                size={16}
+                color={surface.tones.danger.text}
+              />
+              <Text style={[styles.menuRowText, { color: surface.tones.danger.text }]}>
+                Sign Out
+              </Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
+
+      {/* Edit Profile Modal */}
+      <Modal
+        visible={editModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={closeEditModal}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={closeEditModal}>
+          <Pressable
+            onPress={() => {}}
+            style={[
+              styles.modalDialog,
+              {
+                backgroundColor: surface.cardBg,
+                borderColor: surface.subtleBorder,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: surface.headingInk }]}>
+                Edit Profile
+              </Text>
+              <Pressable
+                onPress={closeEditModal}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel editing"
+                style={[styles.modalCloseBtn, surface.pointerCursor]}
+              >
+                <Ionicons name="close" size={18} color={surface.monoMute} />
+              </Pressable>
+            </View>
+
+            {modalError ? (
+              <View
+                style={[
+                  styles.inlineNotice,
+                  {
+                    backgroundColor: surface.tones.danger.bg,
+                    borderColor: surface.tones.danger.border,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={15}
+                  color={surface.tones.danger.text}
+                />
+                <Text
+                  style={[styles.inlineNoticeText, { color: surface.tones.danger.text }]}
+                >
+                  {modalError}
                 </Text>
               </View>
-              <StatusPill
-                label={theme === 'dark' ? 'Night Mode' : 'Day Mode'}
-                tone="neutral"
+            ) : null}
+
+            <View style={styles.modalField}>
+              <Text style={[styles.modalLabel, { color: surface.mutedInk }]}>
+                Full name
+              </Text>
+              <TextInput
+                value={draftName}
+                onChangeText={setDraftName}
+                placeholder="Your full name"
+                placeholderTextColor={surface.monoMute}
+                editable={!saving}
+                style={[
+                  styles.modalInput,
+                  {
+                    backgroundColor: surface.nestedBg,
+                    borderColor: surface.subtleBorder,
+                    color: surface.headingInk,
+                  },
+                ]}
               />
             </View>
 
-            <View style={styles.chipRow}>
-              {(
-                [
-                  { id: 'light', label: 'Day', icon: 'sunny-outline' },
-                  { id: 'dark', label: 'Night', icon: 'moon-outline' },
-                ] as const
-              ).map((opt) => {
-                const active = theme === opt.id;
-                return (
-                  <Pressable
-                    key={opt.id}
-                    onPress={() => setTheme(opt.id)}
-                    style={[
-                      styles.chip,
-                      styles.themeChip,
-                      {
-                        backgroundColor: active ? colors.primary : surface.itemBg,
-                        borderColor: active ? colors.primary : surface.subtleBorder,
-                      },
-                      surface.pointerCursor,
-                    ]}
-                  >
-                    <Ionicons
-                      name={opt.icon}
-                      size={14}
-                      color={active ? colors.onPrimary : surface.headingInk}
-                    />
-                    <Text
+            <View style={styles.modalField}>
+              <Text style={[styles.modalLabel, { color: surface.mutedInk }]}>
+                Preferred voice language
+              </Text>
+              <View
+                style={[
+                  styles.segmentedWrap,
+                  {
+                    backgroundColor: surface.nestedBg,
+                    borderColor: surface.subtleBorder,
+                  },
+                ]}
+              >
+                {LANGUAGES.map((lang) => {
+                  const active = draftLanguage === lang.code;
+                  return (
+                    <Pressable
+                      key={lang.code}
+                      onPress={() => setDraftLanguage(lang.code)}
+                      disabled={saving}
+                      accessibilityRole="button"
+                      accessibilityLabel={lang.label}
+                      accessibilityState={{ selected: active }}
                       style={[
-                        styles.chipText,
-                        { color: active ? colors.onPrimary : surface.headingInk },
+                        styles.segmentedOption,
+                        active && { backgroundColor: colors.primary },
+                        surface.pointerCursor,
                       ]}
                     >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <Text
+                        style={[
+                          styles.segmentedText,
+                          { color: active ? colors.onPrimary : surface.mutedInk },
+                        ]}
+                      >
+                        {lang.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
-          </HairlineCard>
-        </View>
-      </View>
-    </ShellScreen>
+
+            <View
+              style={[
+                styles.modalFooter,
+                { borderTopColor: surface.hairlineSep },
+              ]}
+            >
+              <ActionButton
+                label="Cancel"
+                variant="secondary"
+                disabled={saving}
+                onPress={closeEditModal}
+              />
+              <ActionButton
+                label="Save Changes"
+                loading={saving}
+                onPress={() => void handleSaveProfile()}
+              />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  bentoGrid: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 20,
-  },
-  bentoStack: {
-    flexDirection: 'column',
-    gap: 20,
-  },
-  leftCol: {
-    flex: 7,
-    minWidth: 0,
-    gap: 20,
-  },
-  rightCol: {
-    flex: 5,
-    minWidth: 280,
-    gap: 20,
-  },
-  fullWidthCol: {
-    width: '100%',
-    gap: 20,
-  },
-  flex1: {
+  safeArea: {
     flex: 1,
-    minWidth: 0,
-    gap: 2,
   },
-  rowBetween: {
-    flexDirection: 'row',
+  scrollContent: {
+    paddingBottom: 56,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    flexWrap: 'wrap',
   },
-  titleWithBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flexShrink: 1,
+  container: {
+    width: '100%',
+    maxWidth: 720,
+    gap: 24,
   },
-  sectionIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sectionHeading: {
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  sectionHeadingSm: {
-    fontSize: 16,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-  },
-  field: {
-    gap: 8,
-  },
-  monoLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.7,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
-    minHeight: 42,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  chip: {
-    borderWidth: 1,
-    borderRadius: 9999,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  themeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  pageHeader: {
     gap: 6,
   },
-  chipText: {
-    fontSize: 13,
-    fontWeight: '600',
+  pageTitle: {
+    fontSize: 30,
+    fontWeight: '700',
+    lineHeight: 36,
+    letterSpacing: -0.75,
   },
-  btnStart: {
-    alignSelf: 'flex-start',
-    marginTop: 2,
+  pageSubtitle: {
+    fontSize: 14.5,
+    lineHeight: 21,
   },
-  smallOutlineBtn: {
+  inlineNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 8,
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 10,
   },
-  smallOutlineText: {
-    fontSize: 12.5,
+  inlineNoticeText: {
+    fontSize: 13.5,
     fontWeight: '500',
+    flex: 1,
   },
-  list: {
-    gap: 10,
-  },
-  nestedItem: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    gap: 5,
-  },
-  itemTitle: {
-    fontSize: 14.5,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-  monoSmall: {
-    fontSize: 12,
-  },
-  subSection: {
+  identitySection: {
     borderTopWidth: 1,
-    paddingTop: 14,
-    gap: 10,
-  },
-  linkText: {
-    fontSize: 12.5,
-    fontWeight: '500',
-  },
-  bodyText: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  identityCard: {
+    paddingTop: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
+    justifyContent: 'space-between',
+    gap: 14,
+  },
+  identityLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    flex: 1,
+    minWidth: 0,
   },
   avatarCircle: {
-    width: 42,
-    height: 42,
+    width: 48,
+    height: 48,
     borderRadius: 9999,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+  },
+  identityTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  identityName: {
+    fontSize: 17,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  identityEmail: {
+    fontSize: 13.5,
+  },
+  actionsWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  menuTrigger: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionBlock: {
+    borderTopWidth: 1,
+    paddingTop: 22,
+    gap: 14,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  sectionTitleCluster: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  countHint: {
+    fontSize: 13,
+  },
+  inlineActionBtn: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  inlineActionText: {
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  summaryList: {
+    gap: 0,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    flexWrap: 'wrap',
+  },
+  summaryRowLast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+    flexWrap: 'wrap',
+  },
+  summaryLabel: {
+    fontSize: 13.5,
+  },
+  summaryValue: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '500',
+  },
+  accordionGroup: {
+    gap: 0,
+  },
+  institutionItem: {
+    paddingVertical: 4,
+  },
+  institutionTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 10,
+  },
+  institutionTriggerMain: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  institutionName: {
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: -0.15,
+  },
+  institutionMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  metaMuted: {
+    fontSize: 13,
+  },
+  metaMono: {
+    fontSize: 12,
+  },
+  metaDot: {
+    fontSize: 12,
+  },
+  institutionBody: {
+    marginLeft: 4,
+    paddingLeft: 14,
+    borderLeftWidth: 1,
+    marginBottom: 8,
+  },
+  emptyInline: {
+    fontSize: 13.5,
+    paddingVertical: 8,
+  },
+  courseItem: {
+    paddingVertical: 4,
+  },
+  courseTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 10,
+  },
+  courseTriggerMain: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  courseTitleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  courseCode: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  courseTitle: {
+    fontSize: 14.5,
+    fontWeight: '500',
+    flexShrink: 1,
+  },
+  courseDetails: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    gap: 10,
+    marginBottom: 8,
+  },
+  courseStatsLine: {
+    gap: 2,
+  },
+  notesRow: {
+    borderTopWidth: 1,
+    paddingTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  notesInfoCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  notesCountText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  bodyText: {
+    fontSize: 14,
+    lineHeight: 20,
   },
   primaryBtn: {
-    borderRadius: 10,
+    borderRadius: 8,
     paddingVertical: 11,
+    paddingHorizontal: 18,
+    alignSelf: 'flex-start',
     alignItems: 'center',
   },
   primaryBtnText: {
     fontSize: 14,
+    fontWeight: '500',
+  },
+  pressedFade: {
+    opacity: 0.72,
+  },
+  menuBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  menuSheet: {
+    width: '100%',
+    maxWidth: 320,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  menuHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  menuTitle: {
+    fontSize: 13.5,
     fontWeight: '600',
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  menuRowText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.58)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  modalDialog: {
+    width: '100%',
+    maxWidth: 460,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 20,
+    gap: 16,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    letterSpacing: -0.25,
+  },
+  modalCloseBtn: {
+    padding: 4,
+  },
+  modalField: {
+    gap: 8,
+  },
+  modalLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14.5,
+    minHeight: 42,
+  },
+  segmentedWrap: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 3,
+    gap: 4,
+  },
+  segmentedOption: {
+    flex: 1,
+    borderRadius: 6,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentedText: {
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  modalFooter: {
+    borderTopWidth: 1,
+    paddingTop: 14,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
   },
 });
