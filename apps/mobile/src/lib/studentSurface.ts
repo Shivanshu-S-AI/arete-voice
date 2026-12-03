@@ -39,8 +39,8 @@ export function getStudentSurfaceTokens(
     subtleBorder: isDark ? 'rgba(255,255,255,0.08)' : colors.hairline,
     hairlineSep: isDark ? 'rgba(255,255,255,0.07)' : colors.hairline,
     headingInk: isDark ? '#F3F4F6' : colors.ink,
-    mutedInk: isDark ? '#8E96A4' : colors.body,
-    monoMute: isDark ? '#7D8594' : colors.mute,
+    mutedInk: isDark ? '#98A0AE' : colors.body,
+    monoMute: isDark ? '#828A99' : '#666666',
     monoFont: Platform.select({
       ios: 'Menlo',
       android: 'monospace',

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
@@ -58,9 +58,10 @@ function formatCompactDate(iso: string): string {
 export default function ProgressScreen() {
   const { colors } = useTheme();
   const surface = useStudentSurface();
-  const { contentWidth, isFullDesktop, isLargeDesktop } = useResponsiveLayout();
+  const { contentWidth, isMobile, isDesktop, isFullDesktop, isLargeDesktop } =
+    useResponsiveLayout();
   const isWide = contentWidth >= 820;
-  const isCompactStatsGrid = contentWidth < 560;
+  const useWebGridObjectiveRow = !isMobile && Platform.OS === 'web';
 
   const { actor, preferredLanguage, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
@@ -292,7 +293,6 @@ export default function ProgressScreen() {
 
   const metrics = data?.honestMetrics;
   const clearRate = metrics?.demonstratedAmongAssessedPercentage ?? null;
-  const useDesktopOverviewSplit = isFullDesktop && hierarchy.length > 0;
   const hasInsightsLeft =
     insightsData.misconceptions.length > 0 ||
     insightsData.gaps.length > 0 ||
@@ -304,15 +304,10 @@ export default function ProgressScreen() {
 
   return (
     <ShellScreen
-      eyebrow="YOUR PROGRESS"
+      eyebrow=""
       section="PROGRESS"
       title="Progress & Analysis"
       subtitle="See where you stand in the curriculum, inspect evidence, and plan your next steps."
-      headerRight={
-        actor && data ? (
-          <StatusPill label="Verified Only" icon="shield-checkmark-outline" tone="success" />
-        ) : undefined
-      }
       refreshing={progressQuery.isRefetching}
       onRefresh={() => {
         if (actor) void progressQuery.refetch();
@@ -351,113 +346,232 @@ export default function ProgressScreen() {
 
       {actor && data ? (
         <>
-          {/* Segmented Navigation Bar: Overview (default) · Insights · History */}
-          <View style={styles.tabBarWrap}>
-            {(
-              [
-                {
-                  id: 'overview' as const,
-                  label: 'Overview',
-                  icon: 'compass-outline' as const,
-                  accent: surface.tones.info,
-                  count: metrics?.totalPublishedObjectives ?? 0,
-                },
-                {
-                  id: 'insights' as const,
-                  label: 'Insights & Gaps',
-                  icon: 'bulb-outline' as const,
-                  accent: surface.tones.warning,
-                  count: insightsData.totalCount,
-                },
-                {
-                  id: 'history' as const,
-                  label: 'History',
-                  icon: 'time-outline' as const,
-                  accent: surface.tones.success,
-                  count: historyTotalCount,
-                },
-              ]
-            ).map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <Pressable
-                  key={tab.id}
-                  onPress={() => setActiveTab(tab.id)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  accessibilityLabel={tab.label}
-                  style={({ pressed }) => [
-                    styles.tabPill,
-                    {
-                      backgroundColor: active ? tab.accent.bg : surface.cardBg,
-                      borderColor: active ? tab.accent.border : surface.subtleBorder,
-                    },
-                    surface.pointerCursor,
-                    pressed && styles.pressedFade,
-                  ]}
-                >
-                  <Ionicons
-                    name={tab.icon}
-                    size={15}
-                    color={active ? tab.accent.text : surface.mutedInk}
-                  />
-                  <Text
-                    style={[
-                      styles.tabLabel,
-                      { color: active ? tab.accent.text : surface.headingInk },
+          {/* Unified Navigation & Filter Toolbar */}
+          <View
+            style={[
+              styles.toolbarRow,
+              isMobile && styles.toolbarRowMobile,
+              { borderBottomColor: surface.hairlineSep },
+            ]}
+          >
+            <View style={[styles.toolbarTabs, isMobile && styles.toolbarTabsMobile]}>
+              {(
+                [
+                  {
+                    id: 'overview' as const,
+                    label: 'Overview',
+                    icon: 'compass-outline' as const,
+                    accent: surface.tones.info,
+                    count: metrics?.totalPublishedObjectives ?? 0,
+                  },
+                  {
+                    id: 'insights' as const,
+                    label: 'Insights & Gaps',
+                    icon: 'bulb-outline' as const,
+                    accent: surface.tones.warning,
+                    count: insightsData.totalCount,
+                  },
+                  {
+                    id: 'history' as const,
+                    label: 'History',
+                    icon: 'time-outline' as const,
+                    accent: surface.tones.success,
+                    count: historyTotalCount,
+                  },
+                ]
+              ).map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <Pressable
+                    key={tab.id}
+                    onPress={() => setActiveTab(tab.id)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={tab.label}
+                    style={({ pressed }) => [
+                      styles.tabPill,
+                      isMobile && styles.tabPillMobile,
+                      {
+                        backgroundColor: active ? tab.accent.bg : surface.cardBg,
+                        borderColor: active ? tab.accent.border : surface.subtleBorder,
+                      },
+                      surface.pointerCursor,
+                      pressed && styles.pressedFade,
                     ]}
                   >
-                    {tab.label}
-                  </Text>
-                  <View
+                    <Ionicons
+                      name={tab.icon}
+                      size={15}
+                      color={active ? tab.accent.text : surface.mutedInk}
+                    />
+                    <Text
+                      style={[
+                        styles.tabLabel,
+                        { color: active ? tab.accent.text : surface.headingInk },
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                    <View
+                      style={[
+                        styles.tabCountBadge,
+                        {
+                          backgroundColor: active
+                            ? surface.isDark
+                              ? 'rgba(255,255,255,0.12)'
+                              : 'rgba(0,0,0,0.06)'
+                            : surface.nestedBg,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.tabCountText,
+                          {
+                            color: active ? tab.accent.text : surface.monoMute,
+                            fontFamily: surface.monoFont,
+                          },
+                        ]}
+                      >
+                        {tab.count}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={[styles.toolbarRight, isMobile && styles.toolbarRightMobile]}>
+              {activeTab === 'overview' && hierarchy.length > 1 ? (
+                <View style={styles.chipRow}>
+                  <Pressable
+                    onPress={() => setSelectedCourseId('all')}
                     style={[
-                      styles.tabCountBadge,
+                      styles.filterChip,
                       {
-                        backgroundColor: active
-                          ? surface.isDark
-                            ? 'rgba(255,255,255,0.12)'
-                            : 'rgba(0,0,0,0.06)'
-                          : surface.nestedBg,
+                        backgroundColor:
+                          selectedCourseId === 'all' ? colors.primary : surface.cardBg,
+                        borderColor:
+                          selectedCourseId === 'all'
+                            ? colors.primary
+                            : surface.subtleBorder,
                       },
+                      surface.pointerCursor,
                     ]}
                   >
                     <Text
                       style={[
-                        styles.tabCountText,
+                        styles.filterChipText,
                         {
-                          color: active ? tab.accent.text : surface.monoMute,
-                          fontFamily: surface.monoFont,
+                          color:
+                            selectedCourseId === 'all'
+                              ? colors.onPrimary
+                              : surface.headingInk,
                         },
                       ]}
                     >
-                      {tab.count}
+                      All
                     </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
+                  </Pressable>
+                  {hierarchy.map((cNode) => {
+                    const active = selectedCourseId === cNode.course.id;
+                    return (
+                      <Pressable
+                        key={cNode.course.id}
+                        onPress={() => setSelectedCourseId(cNode.course.id)}
+                        style={[
+                          styles.filterChip,
+                          {
+                            backgroundColor: active ? colors.primary : surface.cardBg,
+                            borderColor: active ? colors.primary : surface.subtleBorder,
+                          },
+                          surface.pointerCursor,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.filterChipText,
+                            { color: active ? colors.onPrimary : surface.headingInk },
+                          ]}
+                        >
+                          {cNode.course.code}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {activeTab === 'history' ? (
+                <View style={styles.chipRow}>
+                  {(
+                    [
+                      { id: 'all' as const, label: 'All Activity' },
+                      { id: 'changes' as const, label: `State Changes (${stateHistory.length})` },
+                      { id: 'sessions' as const, label: `Sessions & Reports (${sessions.length})` },
+                    ]
+                  ).map((f) => {
+                    const active = historyFilter === f.id;
+                    return (
+                      <Pressable
+                        key={f.id}
+                        onPress={() => setHistoryFilter(f.id)}
+                        style={[
+                          styles.filterChip,
+                          {
+                            backgroundColor: active ? colors.primary : surface.cardBg,
+                            borderColor: active ? colors.primary : surface.subtleBorder,
+                          },
+                          surface.pointerCursor,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.filterChipText,
+                            { color: active ? colors.onPrimary : surface.headingInk },
+                          ]}
+                        >
+                          {f.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {!isMobile &&
+              ((activeTab === 'overview' && hierarchy.length > 1) ||
+                activeTab === 'history') ? (
+                <View
+                  style={[
+                    styles.toolbarDivider,
+                    { backgroundColor: surface.hairlineSep },
+                  ]}
+                />
+              ) : null}
+
+              <StatusPill
+                label="Verified Only"
+                icon="shield-checkmark-outline"
+                tone="success"
+              />
+            </View>
           </View>
 
           {/* ==================== TAB 1: OVERVIEW + CURRICULUM MAP ==================== */}
           {activeTab === 'overview' ? (
-            <View
-              style={
-                useDesktopOverviewSplit ? styles.overviewDesktopGrid : styles.sectionStack
-              }
-            >
-              {/* A. Compact Learning Position Summary (Left Rail on Full Desktop, Top Band on Mobile/Tablet/Compact Desktop) */}
+            <View style={styles.overviewVerticalStack}>
+              {/* A. Learning Position Summary — Full-width Horizontal Band */}
               <View
-                style={
-                  useDesktopOverviewSplit
-                    ? [
-                        styles.overviewLeftRail,
-                        { width: isLargeDesktop ? 390 : 356 },
-                      ]
-                    : styles.fullWidthCol
-                }
+                style={[
+                  styles.positionBand,
+                  {
+                    backgroundColor: surface.cardBg,
+                    borderColor: surface.subtleBorder,
+                  },
+                ]}
               >
-              <HairlineCard>
-                <View style={styles.rowBetween}>
+                <View style={styles.positionHeaderRow}>
                   <View style={styles.titleWithBadge}>
                     <View
                       style={[
@@ -474,25 +588,9 @@ export default function ProgressScreen() {
                         color={surface.tones.info.text}
                       />
                     </View>
-                    <View style={styles.titleCol}>
-                      <Text style={[styles.cardHeading, { color: surface.headingInk }]}>
-                        Learning Position
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.coverageCluster}>
-                    {metrics ? (
-                      <Text
-                        style={[
-                          styles.coverageRatio,
-                          { color: surface.headingInk, fontFamily: surface.monoFont },
-                        ]}
-                      >
-                        {metrics.assessedObjectives}/{metrics.totalPublishedObjectives} checked ·{' '}
-                        {metrics.coveragePercentage}%
-                      </Text>
-                    ) : null}
+                    <Text style={[styles.cardHeading, { color: surface.headingInk }]}>
+                      Learning Position
+                    </Text>
                     <Pressable
                       onPress={() => setShowCoverageTooltip((v) => !v)}
                       accessibilityRole="button"
@@ -513,6 +611,70 @@ export default function ProgressScreen() {
                         color={surface.monoMute}
                       />
                     </Pressable>
+                  </View>
+
+                  <View style={styles.positionRightMeta}>
+                    {metrics ? (
+                      <Text
+                        style={[
+                          styles.coverageRatio,
+                          { color: surface.mutedInk, fontFamily: surface.monoFont },
+                        ]}
+                      >
+                        <Text style={[styles.coverageHighlight, { color: surface.headingInk }]}>
+                          {metrics.assessedObjectives}/{metrics.totalPublishedObjectives}
+                        </Text>{' '}
+                        checked ·{' '}
+                        <Text style={[styles.coverageHighlight, { color: surface.headingInk }]}>
+                          {metrics.coveragePercentage}%
+                        </Text>
+                      </Text>
+                    ) : null}
+
+                    {metrics ? (
+                      <View
+                        style={[
+                          styles.clearRatePill,
+                          {
+                            backgroundColor:
+                              clearRate !== null && clearRate >= 70
+                                ? surface.tones.success.bg
+                                : clearRate !== null
+                                ? surface.tones.warning.bg
+                                : surface.tones.neutral.bg,
+                            borderColor:
+                              clearRate !== null && clearRate >= 70
+                                ? surface.tones.success.border
+                                : clearRate !== null
+                                ? surface.tones.warning.border
+                                : surface.tones.neutral.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.clearRateText,
+                            {
+                              color:
+                                clearRate !== null && clearRate >= 70
+                                  ? surface.tones.success.text
+                                  : clearRate !== null
+                                  ? surface.tones.warning.text
+                                  : surface.mutedInk,
+                              fontFamily: surface.monoFont,
+                            },
+                          ]}
+                        >
+                          {clearRate !== null ? (
+                            <>
+                              <Text style={styles.clearRateNum}>{clearRate}%</Text> verified clear
+                            </>
+                          ) : (
+                            'Unassessed so far'
+                          )}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                 </View>
 
@@ -540,58 +702,50 @@ export default function ProgressScreen() {
                   notYetAssessed={data.masteryCounts.notYetAssessed}
                 />
 
-                {/* Compact Colored Indicators Strip (replaces 4 stacked boxes + separate KPI card) */}
+                {/* Grouped Status Counts — Simple horizontal statistics without boxed cards */}
                 <View
                   style={[
-                    styles.statsStripRow,
-                    (isCompactStatsGrid || useDesktopOverviewSplit) && styles.statsStripRowCompact,
+                    styles.groupedStatsRow,
+                    isMobile && styles.groupedStatsRowMobile,
                   ]}
                 >
-                  <View
-                    style={[
-                      styles.statsPillsWrap,
-                      (isCompactStatsGrid || useDesktopOverviewSplit) &&
-                        styles.statsPillsWrapCompact,
-                    ]}
-                  >
-                    {[
-                      {
-                        label: 'Clear',
-                        count: data.masteryCounts.demonstrated,
-                        icon: 'checkmark-circle' as const,
-                        tone: surface.tones.info,
-                      },
-                      {
-                        label: 'Developing',
-                        count: data.masteryCounts.emerging,
-                        icon: 'trending-up' as const,
-                        tone: surface.tones.warning,
-                      },
-                      {
-                        label: 'Needs Check',
-                        count: data.masteryCounts.uncertain,
-                        icon: 'alert-circle' as const,
-                        tone: surface.tones.danger,
-                      },
-                      {
-                        label: 'Not Assessed',
-                        count: data.masteryCounts.notYetAssessed,
-                        icon: 'ellipse-outline' as const,
-                        tone: surface.tones.neutral,
-                      },
-                    ].map((stat) => (
-                      <View
-                        key={stat.label}
-                        style={[
-                          styles.statChip,
-                          useDesktopOverviewSplit && styles.statChipRailTile,
-                          {
-                            backgroundColor: surface.nestedBg,
-                            borderColor: surface.subtleBorder,
-                          },
-                        ]}
-                      >
-                        <Ionicons name={stat.icon} size={14} color={stat.tone.text} />
+                  {[
+                    {
+                      label: 'Clear',
+                      count: data.masteryCounts.demonstrated,
+                      icon: 'checkmark-circle' as const,
+                      tone: surface.tones.info,
+                    },
+                    {
+                      label: 'Developing',
+                      count: data.masteryCounts.emerging,
+                      icon: 'trending-up' as const,
+                      tone: surface.tones.warning,
+                    },
+                    {
+                      label: 'Needs Check',
+                      count: data.masteryCounts.uncertain,
+                      icon: 'alert-circle' as const,
+                      tone: surface.tones.danger,
+                    },
+                    {
+                      label: 'Not Assessed',
+                      count: data.masteryCounts.notYetAssessed,
+                      icon: 'ellipse-outline' as const,
+                      tone: surface.tones.neutral,
+                    },
+                  ].map((stat, idx) => (
+                    <React.Fragment key={stat.label}>
+                      {!isMobile && idx > 0 ? (
+                        <View
+                          style={[
+                            styles.statDivider,
+                            { backgroundColor: surface.hairlineSep },
+                          ]}
+                        />
+                      ) : null}
+                      <View style={styles.groupedStatItem}>
+                        <Ionicons name={stat.icon} size={15} color={stat.tone.text} />
                         <Text
                           style={[
                             styles.statChipCount,
@@ -604,60 +758,16 @@ export default function ProgressScreen() {
                           {stat.label}
                         </Text>
                       </View>
-                    ))}
-                  </View>
-
-                  {metrics ? (
-                    <View
-                      style={[
-                        styles.clearRatePill,
-                        {
-                          backgroundColor:
-                            clearRate !== null && clearRate >= 70
-                              ? surface.tones.success.bg
-                              : clearRate !== null
-                              ? surface.tones.warning.bg
-                              : surface.tones.neutral.bg,
-                          borderColor:
-                            clearRate !== null && clearRate >= 70
-                              ? surface.tones.success.border
-                              : clearRate !== null
-                              ? surface.tones.warning.border
-                              : surface.tones.neutral.border,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.clearRateText,
-                          {
-                            color:
-                              clearRate !== null && clearRate >= 70
-                                ? surface.tones.success.text
-                                : clearRate !== null
-                                ? surface.tones.warning.text
-                                : surface.mutedInk,
-                            fontFamily: surface.monoFont,
-                          },
-                        ]}
-                      >
-                        {clearRate !== null
-                          ? `${clearRate}% verified clear`
-                          : 'Unassessed so far'}
-                      </Text>
-                    </View>
-                  ) : null}
+                    </React.Fragment>
+                  ))}
                 </View>
 
-                {/* Single Most Relevant Next Action Strip */}
+                {/* Next Action Strip (Hairline-separated footer inside summary band) */}
                 {topRecommendation ? (
                   <View
                     style={[
                       styles.nextActionStrip,
-                      {
-                        backgroundColor: surface.nestedBg,
-                        borderColor: surface.hairlineSep,
-                      },
+                      { borderTopColor: surface.hairlineSep },
                     ]}
                   >
                     <View style={styles.nextActionLeft}>
@@ -726,10 +836,7 @@ export default function ProgressScreen() {
                     }
                     style={({ pressed }) => [
                       styles.nextActionStrip,
-                      {
-                        backgroundColor: surface.nestedBg,
-                        borderColor: surface.hairlineSep,
-                      },
+                      { borderTopColor: surface.hairlineSep },
                       surface.pointerCursor,
                       pressed && styles.pressedFade,
                     ]}
@@ -766,18 +873,12 @@ export default function ProgressScreen() {
                     />
                   </Pressable>
                 ) : null}
-              </HairlineCard>
               </View>
 
-              {/* B. Curriculum Map — Primary Content */}
+              {/* B. Curriculum Map — Primary Content Section (Open, full-width report hierarchy) */}
               {hierarchy.length > 0 ? (
-                <View
-                  style={
-                    useDesktopOverviewSplit ? styles.overviewMainCol : styles.fullWidthCol
-                  }
-                >
-                <HairlineCard>
-                  <View style={styles.rowBetween}>
+                <View style={styles.curriculumSection}>
+                  <View style={styles.curriculumSectionHeader}>
                     <View style={styles.titleWithBadge}>
                       <View
                         style={[
@@ -794,70 +895,10 @@ export default function ProgressScreen() {
                           color={surface.tones.success.text}
                         />
                       </View>
-                      <Text style={[styles.cardHeading, { color: surface.headingInk }]}>
+                      <Text style={[styles.curriculumHeading, { color: surface.headingInk }]}>
                         Curriculum Map
                       </Text>
                     </View>
-
-                    {hierarchy.length > 1 ? (
-                      <View style={styles.chipRow}>
-                        <Pressable
-                          onPress={() => setSelectedCourseId('all')}
-                          style={[
-                            styles.filterChip,
-                            {
-                              backgroundColor:
-                                selectedCourseId === 'all' ? colors.primary : surface.itemBg,
-                              borderColor:
-                                selectedCourseId === 'all'
-                                  ? colors.primary
-                                  : surface.subtleBorder,
-                            },
-                            surface.pointerCursor,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.filterChipText,
-                              {
-                                color:
-                                  selectedCourseId === 'all'
-                                    ? colors.onPrimary
-                                    : surface.headingInk,
-                              },
-                            ]}
-                          >
-                            All
-                          </Text>
-                        </Pressable>
-                        {hierarchy.map((cNode) => {
-                          const active = selectedCourseId === cNode.course.id;
-                          return (
-                            <Pressable
-                              key={cNode.course.id}
-                              onPress={() => setSelectedCourseId(cNode.course.id)}
-                              style={[
-                                styles.filterChip,
-                                {
-                                  backgroundColor: active ? colors.primary : surface.itemBg,
-                                  borderColor: active ? colors.primary : surface.subtleBorder,
-                                },
-                                surface.pointerCursor,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.filterChipText,
-                                  { color: active ? colors.onPrimary : surface.headingInk },
-                                ]}
-                              >
-                                {cNode.course.code}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    ) : null}
                   </View>
 
                   <View style={styles.courseList}>
@@ -869,7 +910,7 @@ export default function ProgressScreen() {
                             { borderBottomColor: surface.hairlineSep },
                           ]}
                         >
-                          <View style={styles.flex1}>
+                          <View style={isMobile ? styles.flex1 : styles.courseHeaderMain}>
                             <Text style={[styles.courseTitleLine, { color: surface.headingInk }]}>
                               <Text
                                 style={[
@@ -887,7 +928,7 @@ export default function ProgressScreen() {
                             </Text>
                             {courseNode.institutionName ? (
                               <Text style={[styles.subMutedText, { color: surface.monoMute }]}>
-                                {courseNode.institutionName}
+                                {isMobile ? courseNode.institutionName : `· ${courseNode.institutionName}`}
                               </Text>
                             ) : null}
                           </View>
@@ -901,40 +942,46 @@ export default function ProgressScreen() {
                         {/* Subject -> Chapter -> Topic -> Objective Hierarchy */}
                         {courseNode.subjects.map((subjNode) => (
                           <View key={subjNode.subject.id} style={styles.subjectSection}>
-                            <Text style={[styles.subjectHeading, { color: surface.mutedInk }]}>
-                              {subjNode.subject.title}
-                            </Text>
+                            {subjNode.chapters.every((c) => !c.chapter) &&
+                            (courseNode.subjects.length > 1 ||
+                              subjNode.subject.title !== courseNode.course.title) ? (
+                              <Text style={[styles.subjectHeading, { color: surface.mutedInk }]}>
+                                {subjNode.subject.title}
+                              </Text>
+                            ) : null}
 
-                            {subjNode.chapters.map((chNode, cIdx) => (
+                            {subjNode.chapters.map((chNode, cIdx) => {
+                              const chapterHeadingText = chNode.chapter
+                                ? subjNode.subject.title !== courseNode.course.title
+                                  ? `${subjNode.subject.title} · ${chNode.chapter.title}`
+                                  : chNode.chapter.title
+                                : null;
+                              return (
                               <View
                                 key={`${subjNode.subject.id}-${chNode.chapter?.id ?? cIdx}`}
                                 style={styles.chapterSection}
                               >
-                                {chNode.chapter ? (
+                                {chapterHeadingText ? (
                                   <Text
                                     style={[
                                       styles.chapterLabel,
                                       { color: surface.monoMute, fontFamily: surface.monoFont },
                                     ]}
                                   >
-                                    {chNode.chapter.title}
+                                    {chapterHeadingText}
                                   </Text>
                                 ) : null}
 
                                 {chNode.topics.map((tNode) => {
                                   const isCollapsed = Boolean(collapsedTopics[tNode.topic.id]);
                                   return (
-                                    <View
-                                      key={tNode.topic.id}
-                                      style={[
-                                        styles.topicGroup,
-                                        {
-                                          backgroundColor: surface.nestedBg,
-                                          borderColor: surface.subtleBorder,
-                                        },
-                                      ]}
-                                    >
-                                      <View style={styles.topicHeader}>
+                                    <View key={tNode.topic.id} style={styles.topicGroup}>
+                                      <View
+                                        style={[
+                                          styles.topicHeader,
+                                          { borderBottomColor: surface.hairlineSep },
+                                        ]}
+                                      >
                                         <Pressable
                                           onPress={() => toggleTopic(tNode.topic.id)}
                                           accessibilityRole="button"
@@ -1049,17 +1096,91 @@ export default function ProgressScreen() {
                                         </View>
                                       </View>
 
-                                      {/* Clean, compact hairline-divided Objective rows */}
+                                      {/* Clean hairline-divided Objective rows (CSS Grid on web tablet/desktop) */}
                                       {!isCollapsed ? (
-                                        <View
-                                          style={[
-                                            styles.objectiveRowsWrap,
-                                            { borderTopColor: surface.hairlineSep },
-                                          ]}
-                                        >
+                                        <View style={styles.objectiveRowsWrap}>
                                           {tNode.objectives.map((oEntry, oIdx) => {
                                             const vis = getObjectiveVisual(oEntry.effectiveState);
                                             const isLastObj = oIdx === tNode.objectives.length - 1;
+
+                                            const metadataNodes = (
+                                              <View style={styles.objMetaIcons}>
+                                                {oEntry.attemptCount > 0 ? (
+                                                  <View style={styles.metaIconItem}>
+                                                    <Ionicons
+                                                      name="repeat-outline"
+                                                      size={12}
+                                                      color={surface.monoMute}
+                                                    />
+                                                    <Text
+                                                      style={[
+                                                        styles.metaIconText,
+                                                        {
+                                                          color: surface.monoMute,
+                                                          fontFamily: surface.monoFont,
+                                                        },
+                                                      ]}
+                                                    >
+                                                      {oEntry.attemptCount}
+                                                    </Text>
+                                                  </View>
+                                                ) : null}
+                                                {oEntry.reassessmentCount > 0 ? (
+                                                  <View style={styles.metaIconItem}>
+                                                    <Ionicons
+                                                      name="refresh-outline"
+                                                      size={12}
+                                                      color={surface.tones.info.text}
+                                                    />
+                                                    <Text
+                                                      style={[
+                                                        styles.metaIconText,
+                                                        {
+                                                          color: surface.tones.info.text,
+                                                          fontFamily: surface.monoFont,
+                                                        },
+                                                      ]}
+                                                    >
+                                                      {oEntry.reassessmentCount}
+                                                    </Text>
+                                                  </View>
+                                                ) : null}
+                                                {oEntry.hasConflictingEvidence ? (
+                                                  <View style={styles.metaIconItem}>
+                                                    <Ionicons
+                                                      name="warning-outline"
+                                                      size={12}
+                                                      color={surface.tones.warning.text}
+                                                    />
+                                                    <Text
+                                                      style={[
+                                                        styles.metaIconText,
+                                                        { color: surface.tones.warning.text },
+                                                      ]}
+                                                    >
+                                                      Conflict
+                                                    </Text>
+                                                  </View>
+                                                ) : null}
+                                                {oEntry.lastAssessedAt ? (
+                                                  <Text
+                                                    style={[
+                                                      styles.metaIconText,
+                                                      { color: surface.monoMute },
+                                                    ]}
+                                                  >
+                                                    {formatCompactDate(oEntry.lastAssessedAt)}
+                                                  </Text>
+                                                ) : null}
+                                              </View>
+                                            );
+
+                                            const hasMetadata =
+                                              oEntry.attemptCount > 0 ||
+                                              oEntry.reassessmentCount > 0 ||
+                                              oEntry.hasConflictingEvidence ||
+                                              Boolean(oEntry.lastAssessedAt);
+
                                             return (
                                               <Pressable
                                                 key={oEntry.objective.id}
@@ -1072,11 +1193,33 @@ export default function ProgressScreen() {
                                                 }: ${oEntry.objective.statement}, ${
                                                   STATE_LABEL[oEntry.effectiveState]
                                                 }`}
-                                                style={({ pressed }) => [
-                                                  styles.objectiveRow,
+                                                style={({
+                                                  pressed,
+                                                  hovered,
+                                                }: {
+                                                  pressed: boolean;
+                                                  hovered?: boolean;
+                                                }) => [
+                                                  useWebGridObjectiveRow
+                                                    ? ({
+                                                        display: 'grid',
+                                                        gridTemplateColumns: isDesktop
+                                                          ? '28px 68px minmax(0, 1fr) 172px'
+                                                          : '28px 60px minmax(0, 1fr) 156px',
+                                                        columnGap: 14,
+                                                        alignItems: 'start',
+                                                        paddingHorizontal: 8,
+                                                        paddingVertical: 14,
+                                                      } as unknown as ViewStyle)
+                                                    : styles.objectiveRow,
                                                   !isLastObj && {
                                                     borderBottomWidth: 1,
                                                     borderBottomColor: surface.hairlineSep,
+                                                  },
+                                                  hovered && {
+                                                    backgroundColor: surface.isDark
+                                                      ? 'rgba(255,255,255,0.025)'
+                                                      : 'rgba(0,0,0,0.02)',
                                                   },
                                                   surface.pointerCursor,
                                                   pressed && { opacity: 0.78 },
@@ -1098,21 +1241,66 @@ export default function ProgressScreen() {
                                                   />
                                                 </View>
 
-                                                <View style={styles.objMain}>
-                                                  <View style={styles.objTopLine}>
+                                                {useWebGridObjectiveRow ? (
+                                                  <>
                                                     <Text
                                                       style={[
                                                         styles.objCode,
+                                                        styles.objCodeGridCell,
                                                         {
-                                                          color: surface.headingInk,
+                                                          color: surface.mutedInk,
                                                           fontFamily: surface.monoFont,
                                                         },
                                                       ]}
                                                     >
                                                       {oEntry.objective.code ?? 'LO'}
                                                     </Text>
+
+                                                    <View style={styles.objGridDescCol}>
+                                                      <Text
+                                                        style={[
+                                                          styles.objStatementGrid,
+                                                          { color: surface.headingInk },
+                                                        ]}
+                                                      >
+                                                        {oEntry.objective.statement}
+                                                      </Text>
+                                                      {hasMetadata ? metadataNodes : null}
+                                                    </View>
+
+                                                    <View style={styles.objRightGrid}>
+                                                      <MasteryBadge state={oEntry.effectiveState} />
+                                                      <Ionicons
+                                                        name="chevron-forward"
+                                                        size={15}
+                                                        color={surface.monoMute}
+                                                      />
+                                                    </View>
+                                                  </>
+                                                ) : (
+                                                  <View style={styles.objMain}>
+                                                    <View style={styles.objMobileTopRow}>
+                                                      <Text
+                                                        style={[
+                                                          styles.objCode,
+                                                          {
+                                                            color: surface.mutedInk,
+                                                            fontFamily: surface.monoFont,
+                                                          },
+                                                        ]}
+                                                      >
+                                                        {oEntry.objective.code ?? 'LO'}
+                                                      </Text>
+                                                      <View style={styles.objRight}>
+                                                        <MasteryBadge state={oEntry.effectiveState} />
+                                                        <Ionicons
+                                                          name="chevron-forward"
+                                                          size={15}
+                                                          color={surface.monoMute}
+                                                        />
+                                                      </View>
+                                                    </View>
                                                     <Text
-                                                      numberOfLines={2}
                                                       style={[
                                                         styles.objStatement,
                                                         { color: surface.headingInk },
@@ -1120,88 +1308,9 @@ export default function ProgressScreen() {
                                                     >
                                                       {oEntry.objective.statement}
                                                     </Text>
+                                                    {hasMetadata ? metadataNodes : null}
                                                   </View>
-
-                                                  {/* Compact icon metadata instead of verbose sentences */}
-                                                  <View style={styles.objMetaIcons}>
-                                                    {oEntry.attemptCount > 0 ? (
-                                                      <View style={styles.metaIconItem}>
-                                                        <Ionicons
-                                                          name="repeat-outline"
-                                                          size={12}
-                                                          color={surface.monoMute}
-                                                        />
-                                                        <Text
-                                                          style={[
-                                                            styles.metaIconText,
-                                                            {
-                                                              color: surface.monoMute,
-                                                              fontFamily: surface.monoFont,
-                                                            },
-                                                          ]}
-                                                        >
-                                                          {oEntry.attemptCount}
-                                                        </Text>
-                                                      </View>
-                                                    ) : null}
-                                                    {oEntry.reassessmentCount > 0 ? (
-                                                      <View style={styles.metaIconItem}>
-                                                        <Ionicons
-                                                          name="refresh-outline"
-                                                          size={12}
-                                                          color={surface.tones.info.text}
-                                                        />
-                                                        <Text
-                                                          style={[
-                                                            styles.metaIconText,
-                                                            {
-                                                              color: surface.tones.info.text,
-                                                              fontFamily: surface.monoFont,
-                                                            },
-                                                          ]}
-                                                        >
-                                                          {oEntry.reassessmentCount}
-                                                        </Text>
-                                                      </View>
-                                                    ) : null}
-                                                    {oEntry.hasConflictingEvidence ? (
-                                                      <View style={styles.metaIconItem}>
-                                                        <Ionicons
-                                                          name="warning-outline"
-                                                          size={12}
-                                                          color={surface.tones.warning.text}
-                                                        />
-                                                        <Text
-                                                          style={[
-                                                            styles.metaIconText,
-                                                            { color: surface.tones.warning.text },
-                                                          ]}
-                                                        >
-                                                          Conflict
-                                                        </Text>
-                                                      </View>
-                                                    ) : null}
-                                                    {oEntry.lastAssessedAt ? (
-                                                      <Text
-                                                        style={[
-                                                          styles.metaIconText,
-                                                          { color: surface.monoMute },
-                                                        ]}
-                                                      >
-                                                        {formatCompactDate(oEntry.lastAssessedAt)}
-                                                      </Text>
-                                                    ) : null}
-                                                  </View>
-                                                </View>
-
-                                                <View style={styles.objRight}>
-                                                  <MasteryBadge state={oEntry.effectiveState} />
-                                                  <Ionicons
-                                                    name="chevron-forward"
-                                                    size={15}
-                                                    color={surface.monoMute}
-                                                  />
-                                                </View>
+                                                )}
                                               </Pressable>
                                             );
                                           })}
@@ -1211,13 +1320,13 @@ export default function ProgressScreen() {
                                   );
                                 })}
                               </View>
-                            ))}
+                              );
+                            })}
                           </View>
                         ))}
                       </View>
                     ))}
                   </View>
-                </HairlineCard>
                 </View>
               ) : null}
             </View>
@@ -1613,41 +1722,6 @@ export default function ProgressScreen() {
           {/* ==================== TAB 3: LEARNING HISTORY ==================== */}
           {activeTab === 'history' ? (
             <View style={styles.sectionStack}>
-              <View style={styles.chipRow}>
-                {(
-                  [
-                    { id: 'all' as const, label: 'All Activity' },
-                    { id: 'changes' as const, label: `State Changes (${stateHistory.length})` },
-                    { id: 'sessions' as const, label: `Sessions & Reports (${sessions.length})` },
-                  ]
-                ).map((f) => {
-                  const active = historyFilter === f.id;
-                  return (
-                    <Pressable
-                      key={f.id}
-                      onPress={() => setHistoryFilter(f.id)}
-                      style={[
-                        styles.filterChip,
-                        {
-                          backgroundColor: active ? colors.primary : surface.cardBg,
-                          borderColor: active ? colors.primary : surface.subtleBorder,
-                        },
-                        surface.pointerCursor,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.filterChipText,
-                          { color: active ? colors.onPrimary : surface.headingInk },
-                        ]}
-                      >
-                        {f.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
               {/* History Desktop 2-Column Split on All Activity, Constrained Single Column when Filtered */}
               <View
                 style={
@@ -1944,19 +2018,8 @@ const styles = StyleSheet.create({
   sectionStack: {
     gap: 18,
   },
-  overviewDesktopGrid: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 24,
-  },
-  overviewLeftRail: {
-    flexShrink: 0,
-    gap: 18,
-  },
-  overviewMainCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 18,
+  overviewVerticalStack: {
+    gap: 28,
   },
   historyDesktopGrid: {
     flexDirection: 'row',
@@ -1980,11 +2043,48 @@ const styles = StyleSheet.create({
     maxWidth: 960,
     gap: 18,
   },
-  tabBarWrap: {
+  toolbarRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+  },
+  toolbarRowMobile: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  toolbarTabs: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     flexWrap: 'wrap',
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '100%',
+  },
+  toolbarTabsMobile: {
+    width: '100%',
+    gap: 6,
+  },
+  toolbarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+    maxWidth: '100%',
+  },
+  toolbarRightMobile: {
+    width: '100%',
+    justifyContent: 'space-between',
+  },
+  toolbarDivider: {
+    width: 1,
+    height: 18,
   },
   tabPill: {
     flexDirection: 'row',
@@ -1993,11 +2093,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 9999,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 7,
+  },
+  tabPillMobile: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    gap: 6,
   },
   tabLabel: {
     fontSize: 13.5,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   tabCountBadge: {
     borderRadius: 9999,
@@ -2006,8 +2111,28 @@ const styles = StyleSheet.create({
   },
   tabCountText: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '500',
     fontVariant: ['tabular-nums'],
+  },
+  positionBand: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    gap: 14,
+  },
+  positionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  positionRightMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
   },
   rowBetween: {
     flexDirection: 'row',
@@ -2022,9 +2147,6 @@ const styles = StyleSheet.create({
     gap: 10,
     flexShrink: 1,
   },
-  titleCol: {
-    gap: 2,
-  },
   sectionIconBox: {
     width: 28,
     height: 28,
@@ -2035,29 +2157,35 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   cardHeading: {
+    fontSize: 17,
+    fontWeight: '600',
+    lineHeight: 24,
+    letterSpacing: -0.25,
+  },
+  curriculumHeading: {
     fontSize: 17.5,
-    fontWeight: '700',
+    fontWeight: '600',
+    lineHeight: 24,
     letterSpacing: -0.25,
   },
   sectionTitle: {
     fontSize: 16,
     fontWeight: '600',
+    lineHeight: 22,
     letterSpacing: -0.2,
     flexShrink: 1,
   },
-  coverageCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
   coverageRatio: {
     fontSize: 12.5,
-    fontWeight: '500',
+    fontWeight: '400',
     fontVariant: ['tabular-nums'],
   },
+  coverageHighlight: {
+    fontWeight: '700',
+  },
   infoBtn: {
-    width: 26,
-    height: 26,
+    width: 24,
+    height: 24,
     borderRadius: 9999,
     borderWidth: 1,
     alignItems: 'center',
@@ -2070,69 +2198,55 @@ const styles = StyleSheet.create({
   },
   tooltipText: {
     fontSize: 12.5,
-    lineHeight: 18,
+    fontWeight: '400',
+    lineHeight: 20,
   },
-  statsStripRow: {
+  groupedStatsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
     flexWrap: 'wrap',
+    gap: 18,
+    paddingTop: 2,
   },
-  statsStripRowCompact: {
-    flexDirection: 'column',
-    alignItems: 'flex-start',
+  groupedStatsRowMobile: {
+    gap: 14,
+    rowGap: 10,
   },
-  statsPillsWrap: {
+  groupedStatItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-    flex: 1,
+    gap: 7,
   },
-  statsPillsWrapCompact: {
-    gap: 6,
-    flex: 0,
-    width: '100%',
-  },
-  statChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  statChipRailTile: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    paddingVertical: 9,
+  statDivider: {
+    width: 1,
+    height: 14,
   },
   statChipCount: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   statChipLabel: {
-    fontSize: 12.5,
-    fontWeight: '500',
+    fontSize: 13,
+    fontWeight: '400',
   },
   clearRatePill: {
     borderWidth: 1,
     borderRadius: 9999,
     paddingHorizontal: 11,
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
   clearRateText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
     fontVariant: ['tabular-nums'],
   },
+  clearRateNum: {
+    fontWeight: '700',
+  },
   nextActionStrip: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
+    borderTopWidth: 1,
+    paddingTop: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -2153,11 +2267,13 @@ const styles = StyleSheet.create({
   },
   nextActionTitle: {
     fontSize: 13.5,
-    fontWeight: '600',
+    fontWeight: '500',
+    lineHeight: 20,
   },
   nextActionSub: {
     fontSize: 12.5,
-    lineHeight: 17,
+    fontWeight: '400',
+    lineHeight: 19,
   },
   nextActionBtns: {
     flexDirection: 'row',
@@ -2167,72 +2283,98 @@ const styles = StyleSheet.create({
   chipRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     flexWrap: 'wrap',
   },
   filterChip: {
     borderWidth: 1,
     borderRadius: 9999,
-    paddingHorizontal: 13,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
   },
   filterChipText: {
     fontSize: 12.5,
-    fontWeight: '600',
+    fontWeight: '500',
   },
-  courseList: {
+  curriculumSection: {
     gap: 18,
   },
-  courseSection: {
+  curriculumSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 12,
+  },
+  courseList: {
+    gap: 28,
+  },
+  courseSection: {
+    gap: 16,
   },
   courseHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 12,
     borderBottomWidth: 1,
-    paddingBottom: 10,
+    paddingBottom: 12,
+    flexWrap: 'wrap',
+  },
+  courseHeaderMain: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 10,
     flexWrap: 'wrap',
   },
   courseTitleLine: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 15.5,
+    fontWeight: '500',
+    lineHeight: 22,
   },
   courseCodeMono: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 13.5,
+    fontWeight: '500',
   },
   subMutedText: {
     fontSize: 12.5,
-    lineHeight: 18,
+    fontWeight: '400',
+    lineHeight: 20,
   },
   subjectSection: {
-    gap: 8,
+    gap: 12,
   },
   subjectHeading: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '500',
+    lineHeight: 19,
   },
   chapterSection: {
-    gap: 8,
+    gap: 10,
   },
   chapterLabel: {
     fontSize: 11.5,
-    fontWeight: '500',
+    fontWeight: '400',
+    lineHeight: 17,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
   },
   topicGroup: {
-    borderWidth: 1,
-    borderRadius: 12,
-    overflow: 'hidden',
+    gap: 0,
+    marginBottom: 8,
   },
   topicHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    gap: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  topicHeaderDesktop: {
+    paddingHorizontal: 8,
   },
   topicToggleLeft: {
     flexDirection: 'row',
@@ -2242,14 +2384,15 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   topicTitle: {
-    fontSize: 14.5,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '500',
+    lineHeight: 21,
     flexShrink: 1,
   },
   topicRightCluster: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
   dotSummary: {
     flexDirection: 'row',
@@ -2268,18 +2411,18 @@ const styles = StyleSheet.create({
   },
   dotText: {
     fontSize: 11.5,
-    fontWeight: '600',
+    fontWeight: '500',
     fontVariant: ['tabular-nums'],
   },
   objectiveRowsWrap: {
-    borderTopWidth: 1,
+    paddingLeft: 0,
   },
   objectiveRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 14,
   },
   objIconBox: {
     width: 28,
@@ -2289,32 +2432,51 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+    marginTop: 1,
   },
   objMain: {
     flex: 1,
     minWidth: 0,
-    gap: 5,
+    gap: 6,
   },
   objTopLine: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
   },
+  objMobileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   objCode: {
     fontSize: 12,
-    fontWeight: '600',
-    marginTop: 2,
+    fontWeight: '500',
+    lineHeight: 21,
+  },
+  objCodeGridCell: {
+    paddingTop: 1,
+  },
+  objGridDescCol: {
+    minWidth: 0,
+    gap: 6,
   },
   objStatement: {
-    flex: 1,
     fontSize: 13.5,
-    lineHeight: 19,
-    fontWeight: '500',
+    lineHeight: 21,
+    fontWeight: '400',
+  },
+  objStatementGrid: {
+    fontSize: 14,
+    lineHeight: 21.5,
+    fontWeight: '400',
+    maxWidth: 740,
   },
   objMetaIcons: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     flexWrap: 'wrap',
   },
   metaIconItem: {
@@ -2324,7 +2486,8 @@ const styles = StyleSheet.create({
   },
   metaIconText: {
     fontSize: 11.5,
-    fontWeight: '500',
+    fontWeight: '400',
+    lineHeight: 16,
     fontVariant: ['tabular-nums'],
   },
   objRight: {
@@ -2332,6 +2495,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     flexShrink: 0,
+    marginTop: 2,
+  },
+  objRightGrid: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingTop: 1,
   },
   insightsGrid: {
     flexDirection: 'row',
@@ -2358,17 +2529,19 @@ const styles = StyleSheet.create({
   insightItem: {
     borderWidth: 1,
     borderRadius: 10,
-    padding: 13,
-    gap: 6,
+    padding: 14,
+    gap: 8,
   },
   insightTitle: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
+    lineHeight: 20,
   },
   quoteExcerpt: {
     fontSize: 13,
+    fontWeight: '400',
     fontStyle: 'italic',
-    lineHeight: 18,
+    lineHeight: 20,
   },
   inlineBtns: {
     flexDirection: 'row',
@@ -2412,7 +2585,7 @@ const styles = StyleSheet.create({
   },
   transitionText: {
     fontSize: 13.5,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   timelineDetails: {
     borderWidth: 1,
@@ -2423,7 +2596,8 @@ const styles = StyleSheet.create({
   },
   bodyText: {
     fontSize: 14,
-    lineHeight: 20,
+    fontWeight: '400',
+    lineHeight: 22,
   },
   pressedFade: {
     opacity: 0.78,

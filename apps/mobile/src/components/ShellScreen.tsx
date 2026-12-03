@@ -71,14 +71,16 @@ export function ShellScreen({
         <View style={[styles.inner, { maxWidth: resolvedMaxWidth }]}>
           <View style={[styles.headerRow, isMobile && styles.headerRowCompact]}>
             <View style={styles.headerTextCol}>
-              <Text
-                style={[
-                  styles.eyebrow,
-                  { color: surface.monoMute, fontFamily: surface.monoFont },
-                ]}
-              >
-                {eyebrow}
-              </Text>
+              {eyebrow?.trim() ? (
+                <Text
+                  style={[
+                    styles.eyebrow,
+                    { color: surface.monoMute, fontFamily: surface.monoFont },
+                  ]}
+                >
+                  {eyebrow}
+                </Text>
+              ) : null}
               <Text
                 style={[
                   styles.title,
@@ -136,7 +138,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontSize: 11.5,
-    fontWeight: '600',
+    fontWeight: '500',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
@@ -153,7 +155,8 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 14.5,
-    lineHeight: 21,
+    fontWeight: '400',
+    lineHeight: 22,
   },
   body: {
     gap: 20,

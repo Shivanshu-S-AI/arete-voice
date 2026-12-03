@@ -694,7 +694,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontSize: 11.5,
-    fontWeight: '600',
+    fontWeight: '500',
     letterSpacing: 0.6,
   },
   title: {
@@ -755,13 +755,13 @@ const styles = StyleSheet.create({
   },
   miniChipText: {
     fontSize: 11.5,
-    fontWeight: '500',
+    fontWeight: '400',
     fontVariant: ['tabular-nums'],
   },
   statement: {
     fontSize: 15.5,
-    fontWeight: '600',
-    lineHeight: 22,
+    fontWeight: '400',
+    lineHeight: 23,
   },
   diagnosisCard: {
     borderWidth: 1,
@@ -771,7 +771,8 @@ const styles = StyleSheet.create({
   diagReason: {
     flex: 1,
     fontSize: 13.5,
-    lineHeight: 19,
+    fontWeight: '400',
+    lineHeight: 21,
   },
   noticeBox: {
     flexDirection: 'row',
@@ -822,25 +823,29 @@ const styles = StyleSheet.create({
   },
   metaMono: {
     fontSize: 11.5,
-    fontWeight: '500',
+    fontWeight: '400',
     fontVariant: ['tabular-nums'],
   },
   quoteText: {
     fontSize: 13.5,
+    fontWeight: '400',
     fontStyle: 'italic',
-    lineHeight: 19,
+    lineHeight: 21,
   },
   miscLabel: {
     fontSize: 13.5,
-    fontWeight: '600',
+    fontWeight: '500',
+    lineHeight: 20,
   },
   prereqTitle: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
+    lineHeight: 20,
   },
   mutedText: {
     fontSize: 13,
-    lineHeight: 18.5,
+    fontWeight: '400',
+    lineHeight: 20,
   },
   footer: {
     borderTopWidth: 1,

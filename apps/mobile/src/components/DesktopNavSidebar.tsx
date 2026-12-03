@@ -195,7 +195,7 @@ export function DesktopNavSidebar() {
                   styles.navLabel,
                   {
                     color: active ? surface.headingInk : surface.mutedInk,
-                    fontWeight: active ? '600' : '500',
+                    fontWeight: '500',
                   },
                 ]}
               >
@@ -306,7 +306,7 @@ const styles = StyleSheet.create({
   },
   navSectionLabel: {
     fontSize: 10.5,
-    fontWeight: '600',
+    fontWeight: '500',
     letterSpacing: 0.9,
     paddingHorizontal: 10,
     paddingBottom: 6,
