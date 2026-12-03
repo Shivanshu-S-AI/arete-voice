@@ -14,6 +14,7 @@ import {
   type VoiceSession,
 } from '@arete/shared';
 import { MasteryBadge } from '@/src/components/ui';
+import { useResponsiveLayout } from '@/src/lib/responsive';
 import { useTheme, useThemedStyles } from '@/src/lib/themeContext';
 
 const LANGUAGES: Array<{ code: LanguagePreference; label: string }> = [
@@ -61,12 +62,30 @@ export function VoiceContextSheet({
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { isDesktop, isTablet } = useResponsiveLayout();
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType={isDesktop ? 'fade' : 'slide'}
+      onRequestClose={onClose}
+    >
+      <View
+        style={[
+          styles.backdrop,
+          isDesktop && styles.backdropDesktop,
+          isTablet && styles.backdropTablet,
+        ]}
+      >
         <Pressable style={styles.backdropTap} onPress={onClose} />
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            isDesktop && styles.sheetDesktop,
+            isTablet && styles.sheetTablet,
+          ]}
+        >
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Learning Context</Text>
             <Pressable
@@ -231,16 +250,34 @@ export function VoiceHistorySheet({
 }) {
   const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
+  const { isDesktop, isTablet } = useResponsiveLayout();
 
   const visibleTurns = turns.filter(
     (t) => t.processingStatus !== 'awaiting_confirmation' || t.speaker === 'tutor'
   );
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType={isDesktop ? 'fade' : 'slide'}
+      onRequestClose={onClose}
+    >
+      <View
+        style={[
+          styles.backdrop,
+          isDesktop && styles.backdropDesktop,
+          isTablet && styles.backdropTablet,
+        ]}
+      >
         <Pressable style={styles.backdropTap} onPress={onClose} />
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            isDesktop && styles.sheetDesktop,
+            isTablet && styles.sheetTablet,
+          ]}
+        >
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Conversation &amp; Progress</Text>
             <Pressable
@@ -346,6 +383,16 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: 'rgba(0,0,0,0.45)',
       justifyContent: 'flex-end',
     },
+    backdropDesktop: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      alignItems: 'stretch',
+    },
+    backdropTablet: {
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 24,
+    },
     backdropTap: {
       flex: 1,
     },
@@ -358,6 +405,26 @@ const createStyles = (colors: ThemeColors) =>
       borderColor: colors.hairline,
       paddingTop: DESIGN_TOKENS.spacing.md,
       paddingBottom: DESIGN_TOKENS.spacing.xl,
+    },
+    sheetDesktop: {
+      width: 440,
+      maxWidth: '92%',
+      height: '100%',
+      maxHeight: '100%',
+      borderTopLeftRadius: 0,
+      borderTopRightRadius: 0,
+      borderTopWidth: 0,
+      borderLeftWidth: 1,
+      paddingTop: 20,
+      paddingBottom: 24,
+    },
+    sheetTablet: {
+      position: 'absolute',
+      width: '100%',
+      maxWidth: 560,
+      maxHeight: '80%',
+      borderRadius: DESIGN_TOKENS.rounded.lg,
+      borderWidth: 1,
     },
     sheetHeader: {
       flexDirection: 'row',

@@ -1,8 +1,9 @@
 import React from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { fetchAiServiceHealth } from '@/src/lib/api';
+import { useDesktopNav, useResponsiveLayout } from '@/src/lib/responsive';
 import { useStudentSurface } from '@/src/lib/studentSurface';
 import { ThemeToggleButton } from '@/src/lib/themeContext';
 
@@ -10,14 +11,16 @@ export function StudentTopBar({
   section,
   showOnlineStatus = true,
   rightExtra,
+  maxWidth,
 }: {
   section: string;
   showOnlineStatus?: boolean;
   rightExtra?: React.ReactNode;
+  maxWidth?: number;
 }) {
   const surface = useStudentSurface();
-  const { width } = useWindowDimensions();
-  const isWide = width >= 760;
+  const { pagePaddingX, isFullDesktop } = useResponsiveLayout();
+  const { hasSidebar } = useDesktopNav();
 
   const healthQuery = useQuery({
     queryKey: ['ai-health'],
@@ -27,6 +30,7 @@ export function StudentTopBar({
 
   const isOnline = healthQuery.isSuccess;
   const healthColors = isOnline ? surface.tones.success : surface.tones.neutral;
+  const resolvedMaxWidth = maxWidth ?? (isFullDesktop ? 1320 : 1120);
 
   return (
     <View
@@ -38,22 +42,34 @@ export function StudentTopBar({
         },
       ]}
     >
-      <View style={[styles.inner, { paddingHorizontal: isWide ? 28 : 16 }]}>
+      <View
+        style={[
+          styles.inner,
+          {
+            paddingHorizontal: pagePaddingX,
+            maxWidth: resolvedMaxWidth,
+          },
+        ]}
+      >
         <View style={styles.brandRow}>
-          <View
-            style={[
-              styles.brandBadge,
-              { backgroundColor: surface.isDark ? '#FFFFFF' : '#171717' },
-            ]}
-          >
-            <Ionicons
-              name="school"
-              size={14}
-              color={surface.isDark ? '#0B0D11' : '#FFFFFF'}
-            />
-          </View>
-          <Text style={[styles.brandName, { color: surface.headingInk }]}>Arete</Text>
-          <Text style={[styles.slash, { color: surface.monoMute }]}>/</Text>
+          {!hasSidebar ? (
+            <>
+              <View
+                style={[
+                  styles.brandBadge,
+                  { backgroundColor: surface.isDark ? '#FFFFFF' : '#171717' },
+                ]}
+              >
+                <Ionicons
+                  name="school"
+                  size={14}
+                  color={surface.isDark ? '#0B0D11' : '#FFFFFF'}
+                />
+              </View>
+              <Text style={[styles.brandName, { color: surface.headingInk }]}>Arete</Text>
+              <Text style={[styles.slash, { color: surface.monoMute }]}>/</Text>
+            </>
+          ) : null}
           <Text
             numberOfLines={1}
             style={[
@@ -101,7 +117,6 @@ const styles = StyleSheet.create({
   },
   inner: {
     width: '100%',
-    maxWidth: 1120,
     height: 54,
     flexDirection: 'row',
     alignItems: 'center',
@@ -132,8 +147,8 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 11,
-    fontWeight: '500',
-    letterSpacing: 0.6,
+    fontWeight: '600',
+    letterSpacing: 0.7,
     textTransform: 'uppercase',
     flexShrink: 1,
   },

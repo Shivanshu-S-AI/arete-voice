@@ -1,7 +1,8 @@
 import React from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StudentTopBar } from '@/src/components/StudentTopBar';
+import { useResponsiveLayout } from '@/src/lib/responsive';
 import { useStudentSurface } from '@/src/lib/studentSurface';
 
 interface ShellScreenProps {
@@ -10,6 +11,7 @@ interface ShellScreenProps {
   title: string;
   subtitle?: string;
   headerRight?: React.ReactNode;
+  maxWidth?: number;
   refreshing?: boolean;
   onRefresh?: () => void;
   children: React.ReactNode;
@@ -26,25 +28,34 @@ export function ShellScreen({
   title,
   subtitle,
   headerRight,
+  maxWidth,
   refreshing = false,
   onRefresh,
   children,
 }: ShellScreenProps) {
   const surface = useStudentSurface();
-  const { width } = useWindowDimensions();
-  const isWide = width >= 760;
+  const { isMobile, isDesktop, isFullDesktop, pagePaddingX, pagePaddingTop } =
+    useResponsiveLayout();
+  const resolvedMaxWidth = maxWidth ?? (isFullDesktop ? 1320 : 1120);
 
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: surface.pageBg }]}
       edges={['left', 'right', 'top']}
     >
-      <StudentTopBar section={section ?? deriveSectionFromEyebrow(eyebrow)} />
+      <StudentTopBar
+        section={section ?? deriveSectionFromEyebrow(eyebrow)}
+        maxWidth={resolvedMaxWidth}
+      />
 
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingHorizontal: isWide ? 28 : 16, paddingTop: isWide ? 28 : 20 },
+          {
+            paddingHorizontal: pagePaddingX,
+            paddingTop: pagePaddingTop,
+            paddingBottom: isDesktop ? 56 : 48,
+          },
         ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -57,8 +68,8 @@ export function ShellScreen({
           ) : undefined
         }
       >
-        <View style={styles.inner}>
-          <View style={[styles.headerRow, !isWide && styles.headerRowCompact]}>
+        <View style={[styles.inner, { maxWidth: resolvedMaxWidth }]}>
+          <View style={[styles.headerRow, isMobile && styles.headerRowCompact]}>
             <View style={styles.headerTextCol}>
               <Text
                 style={[
@@ -68,7 +79,15 @@ export function ShellScreen({
               >
                 {eyebrow}
               </Text>
-              <Text style={[styles.title, { color: surface.headingInk }]}>{title}</Text>
+              <Text
+                style={[
+                  styles.title,
+                  isDesktop && styles.titleDesktop,
+                  { color: surface.headingInk },
+                ]}
+              >
+                {title}
+              </Text>
               {subtitle ? (
                 <Text style={[styles.subtitle, { color: surface.mutedInk }]}>{subtitle}</Text>
               ) : null}
@@ -76,7 +95,7 @@ export function ShellScreen({
             {headerRight ? <View style={styles.headerRight}>{headerRight}</View> : null}
           </View>
 
-          <View style={styles.body}>{children}</View>
+          <View style={[styles.body, isDesktop && styles.bodyDesktop]}>{children}</View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -88,12 +107,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 48,
     alignItems: 'center',
   },
   inner: {
     width: '100%',
-    maxWidth: 1120,
     gap: 24,
   },
   headerRow: {
@@ -124,10 +141,15 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   title: {
-    fontSize: 32,
+    fontSize: 30,
     fontWeight: '700',
-    lineHeight: 38,
-    letterSpacing: -0.9,
+    lineHeight: 36,
+    letterSpacing: -0.85,
+  },
+  titleDesktop: {
+    fontSize: 34,
+    lineHeight: 40,
+    letterSpacing: -1.05,
   },
   subtitle: {
     fontSize: 14.5,
@@ -135,5 +157,8 @@ const styles = StyleSheet.create({
   },
   body: {
     gap: 20,
+  },
+  bodyDesktop: {
+    gap: 24,
   },
 });

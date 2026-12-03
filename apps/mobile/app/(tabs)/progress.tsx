@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
@@ -24,6 +24,7 @@ import {
   updateLearnerRecommendationStatus,
 } from '@/src/lib/api';
 import { useAuth } from '@/src/lib/authContext';
+import { useResponsiveLayout } from '@/src/lib/responsive';
 import { useStudentSurface } from '@/src/lib/studentSurface';
 import { useTheme } from '@/src/lib/themeContext';
 
@@ -57,9 +58,9 @@ function formatCompactDate(iso: string): string {
 export default function ProgressScreen() {
   const { colors } = useTheme();
   const surface = useStudentSurface();
-  const { width } = useWindowDimensions();
-  const isWide = width >= 860;
-  const isCompactStatsGrid = width < 560;
+  const { contentWidth, isFullDesktop, isLargeDesktop } = useResponsiveLayout();
+  const isWide = contentWidth >= 820;
+  const isCompactStatsGrid = contentWidth < 560;
 
   const { actor, preferredLanguage, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
@@ -291,6 +292,15 @@ export default function ProgressScreen() {
 
   const metrics = data?.honestMetrics;
   const clearRate = metrics?.demonstratedAmongAssessedPercentage ?? null;
+  const useDesktopOverviewSplit = isFullDesktop && hierarchy.length > 0;
+  const hasInsightsLeft =
+    insightsData.misconceptions.length > 0 ||
+    insightsData.gaps.length > 0 ||
+    insightsData.strengths.length > 0;
+  const hasInsightsRight = activeRecs.length > 0 || revisionSuggestions.length > 0;
+  const useTwoColInsights = isWide && hasInsightsLeft && hasInsightsRight;
+  const useTwoColHistory =
+    isFullDesktop && historyFilter === 'all' && stateHistory.length > 0;
 
   return (
     <ShellScreen
@@ -430,8 +440,22 @@ export default function ProgressScreen() {
 
           {/* ==================== TAB 1: OVERVIEW + CURRICULUM MAP ==================== */}
           {activeTab === 'overview' ? (
-            <View style={styles.sectionStack}>
-              {/* A. Compact Learning Position Summary (No Redundant Cards) */}
+            <View
+              style={
+                useDesktopOverviewSplit ? styles.overviewDesktopGrid : styles.sectionStack
+              }
+            >
+              {/* A. Compact Learning Position Summary (Left Rail on Full Desktop, Top Band on Mobile/Tablet/Compact Desktop) */}
+              <View
+                style={
+                  useDesktopOverviewSplit
+                    ? [
+                        styles.overviewLeftRail,
+                        { width: isLargeDesktop ? 390 : 356 },
+                      ]
+                    : styles.fullWidthCol
+                }
+              >
               <HairlineCard>
                 <View style={styles.rowBetween}>
                   <View style={styles.titleWithBadge}>
@@ -520,13 +544,14 @@ export default function ProgressScreen() {
                 <View
                   style={[
                     styles.statsStripRow,
-                    isCompactStatsGrid && styles.statsStripRowCompact,
+                    (isCompactStatsGrid || useDesktopOverviewSplit) && styles.statsStripRowCompact,
                   ]}
                 >
                   <View
                     style={[
                       styles.statsPillsWrap,
-                      isCompactStatsGrid && styles.statsPillsWrapCompact,
+                      (isCompactStatsGrid || useDesktopOverviewSplit) &&
+                        styles.statsPillsWrapCompact,
                     ]}
                   >
                     {[
@@ -559,6 +584,7 @@ export default function ProgressScreen() {
                         key={stat.label}
                         style={[
                           styles.statChip,
+                          useDesktopOverviewSplit && styles.statChipRailTile,
                           {
                             backgroundColor: surface.nestedBg,
                             borderColor: surface.subtleBorder,
@@ -741,9 +767,15 @@ export default function ProgressScreen() {
                   </Pressable>
                 ) : null}
               </HairlineCard>
+              </View>
 
               {/* B. Curriculum Map — Primary Content */}
               {hierarchy.length > 0 ? (
+                <View
+                  style={
+                    useDesktopOverviewSplit ? styles.overviewMainCol : styles.fullWidthCol
+                  }
+                >
                 <HairlineCard>
                   <View style={styles.rowBetween}>
                     <View style={styles.titleWithBadge}>
@@ -1186,6 +1218,7 @@ export default function ProgressScreen() {
                     ))}
                   </View>
                 </HairlineCard>
+                </View>
               ) : null}
             </View>
           ) : null}
@@ -1194,6 +1227,7 @@ export default function ProgressScreen() {
           {activeTab === 'insights' ? (
             <View style={styles.sectionStack}>
               {insightsData.totalCount === 0 && revisionSuggestions.length === 0 ? (
+                <View style={isWide ? styles.constrainedColumn : styles.fullWidthCol}>
                 <HairlineCard>
                   <View style={styles.titleWithBadge}>
                     <View
@@ -1216,9 +1250,19 @@ export default function ProgressScreen() {
                     strengths, gaps, and misconception analysis grounded in your answers.
                   </Text>
                 </HairlineCard>
+                </View>
               ) : (
-                <View style={isWide ? styles.insightsGrid : styles.sectionStack}>
-                  <View style={isWide ? styles.insightsLeft : styles.fullWidthCol}>
+                <View
+                  style={
+                    useTwoColInsights
+                      ? styles.insightsGrid
+                      : isWide
+                      ? styles.constrainedColumn
+                      : styles.sectionStack
+                  }
+                >
+                  {hasInsightsLeft ? (
+                  <View style={useTwoColInsights ? styles.insightsLeft : styles.fullWidthCol}>
                     {/* Identified Misconceptions & Conflicting Evidence */}
                     {insightsData.misconceptions.length > 0 ? (
                       <HairlineCard>
@@ -1419,10 +1463,11 @@ export default function ProgressScreen() {
                       </HairlineCard>
                     ) : null}
                   </View>
+                  ) : null}
 
                   {/* Right Column: Actionable Recommendations & Prerequisites */}
-                  {activeRecs.length > 0 || revisionSuggestions.length > 0 ? (
-                    <View style={isWide ? styles.insightsRight : styles.fullWidthCol}>
+                  {hasInsightsRight ? (
+                    <View style={useTwoColInsights ? styles.insightsRight : styles.fullWidthCol}>
                       <HairlineCard>
                         <View style={styles.rowBetween}>
                           <View style={styles.titleWithBadge}>
@@ -1603,9 +1648,20 @@ export default function ProgressScreen() {
                 })}
               </View>
 
+              {/* History Desktop 2-Column Split on All Activity, Constrained Single Column when Filtered */}
+              <View
+                style={
+                  useTwoColHistory
+                    ? styles.historyDesktopGrid
+                    : isWide
+                    ? styles.constrainedWideColumn
+                    : styles.sectionStack
+                }
+              >
               {/* State Transition Timeline */}
               {(historyFilter === 'all' || historyFilter === 'changes') &&
               stateHistory.length > 0 ? (
+                <View style={useTwoColHistory ? styles.historyMainCol : styles.fullWidthCol}>
                 <HairlineCard>
                   <View style={styles.rowBetween}>
                     <View style={styles.titleWithBadge}>
@@ -1729,10 +1785,21 @@ export default function ProgressScreen() {
                     })}
                   </View>
                 </HairlineCard>
+                </View>
               ) : null}
 
               {/* Sessions & Diagnostic Reports */}
               {historyFilter === 'all' || historyFilter === 'sessions' ? (
+                <View
+                  style={
+                    useTwoColHistory
+                      ? [
+                          styles.historySideCol,
+                          { width: isLargeDesktop ? 420 : 372 },
+                        ]
+                      : styles.fullWidthCol
+                  }
+                >
                 <HairlineCard>
                   <View style={styles.rowBetween}>
                     <View style={styles.titleWithBadge}>
@@ -1856,7 +1923,9 @@ export default function ProgressScreen() {
                     </View>
                   )}
                 </HairlineCard>
+                </View>
               ) : null}
+              </View>
             </View>
           ) : null}
         </>
@@ -1873,6 +1942,42 @@ export default function ProgressScreen() {
 
 const styles = StyleSheet.create({
   sectionStack: {
+    gap: 18,
+  },
+  overviewDesktopGrid: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 24,
+  },
+  overviewLeftRail: {
+    flexShrink: 0,
+    gap: 18,
+  },
+  overviewMainCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 18,
+  },
+  historyDesktopGrid: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 24,
+  },
+  historyMainCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  historySideCol: {
+    flexShrink: 0,
+  },
+  constrainedColumn: {
+    width: '100%',
+    maxWidth: 840,
+    gap: 18,
+  },
+  constrainedWideColumn: {
+    width: '100%',
+    maxWidth: 960,
     gap: 18,
   },
   tabBarWrap: {
@@ -1998,6 +2103,11 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 7,
+  },
+  statChipRailTile: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    paddingVertical: 9,
   },
   statChipCount: {
     fontSize: 13.5,

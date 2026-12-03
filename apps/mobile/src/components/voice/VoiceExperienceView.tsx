@@ -45,6 +45,8 @@ import {
   updateStudentProfile,
 } from '@/src/lib/api';
 import { useAuth } from '@/src/lib/authContext';
+import { useResponsiveLayout } from '@/src/lib/responsive';
+import { useStudentSurface } from '@/src/lib/studentSurface';
 import { useStudyPrefsStore } from '@/src/lib/stores/studyPrefsStore';
 import { ThemeToggleButton, useTheme, useThemedStyles } from '@/src/lib/themeContext';
 import { resolveAutomaticVoiceContext } from '@/src/lib/voiceContextResolver';
@@ -149,6 +151,8 @@ export function VoiceExperienceView({
   showBackButton?: boolean;
 }) {
   const { colors, isDark } = useTheme();
+  const surface = useStudentSurface();
+  const { isDesktop, isTablet, isFullDesktop, pagePaddingX } = useResponsiveLayout();
   const styles = useThemedStyles(createStyles);
   const { actor, preferredLanguage, refreshSessionActor } = useAuth();
   const queryClient = useQueryClient();
@@ -672,55 +676,93 @@ export function VoiceExperienceView({
         style={[styles.root, { backgroundColor: surfaceBg }]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Minimal Top Navigation */}
-        <View style={styles.topBar}>
-          <View style={styles.topLeft}>
-            {showBackButton ? (
-              <Pressable
-                onPress={() => router.back()}
-                style={styles.iconCircle}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-              >
-                <Ionicons name="chevron-back" size={18} color={colors.ink} />
-              </Pressable>
-            ) : null}
+        {/* Minimal Top Navigation — aligns with persistent sidebar header on desktop */}
+        <View
+          style={[
+            styles.topBarOuter,
+            isDesktop && {
+              backgroundColor: surface.headerBg,
+              borderBottomWidth: 1,
+              borderBottomColor: subtleBorder,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.topBar,
+              isDesktop && [
+                styles.topBarDesktop,
+                {
+                  maxWidth: isFullDesktop ? 1320 : 1120,
+                  paddingHorizontal: pagePaddingX,
+                },
+              ],
+              isTablet && { paddingHorizontal: pagePaddingX },
+            ]}
+          >
+            <View style={styles.topLeft}>
+              {showBackButton ? (
+                <Pressable
+                  onPress={() => router.back()}
+                  style={[styles.iconCircle, surface.pointerCursor]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back"
+                >
+                  <Ionicons name="chevron-back" size={18} color={colors.ink} />
+                </Pressable>
+              ) : null}
 
-            {actor && enrolledCourses.length > 0 ? (
-              <Pressable
-                onPress={() => setShowContextSheet(true)}
-                style={[styles.contextPill, { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder }]}
-                accessibilityRole="button"
-                accessibilityLabel={`Learning context: ${contextChipText}. Tap to change.`}
-              >
-                <Text numberOfLines={1} style={styles.contextPillText}>
-                  {contextChipText}
-                </Text>
-                <Ionicons name="chevron-down" size={13} color={colors.mute} />
-              </Pressable>
-            ) : (
-              <Text style={styles.brandMark}>Arete</Text>
-            )}
-          </View>
+              {actor && enrolledCourses.length > 0 ? (
+                <Pressable
+                  onPress={() => setShowContextSheet(true)}
+                  style={[
+                    styles.contextPill,
+                    isDesktop && styles.contextPillDesktop,
+                    { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder },
+                    surface.pointerCursor,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Learning context: ${contextChipText}. Tap to change.`}
+                >
+                  <Text numberOfLines={1} style={styles.contextPillText}>
+                    {contextChipText}
+                  </Text>
+                  <Ionicons name="chevron-down" size={13} color={colors.mute} />
+                </Pressable>
+              ) : (
+                <Text style={styles.brandMark}>Arete</Text>
+              )}
+            </View>
 
-          <View style={styles.topRight}>
-            {actor ? (
-              <Pressable
-                onPress={() => setShowHistorySheet(true)}
-                style={[styles.iconCircle, { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder }]}
-                accessibilityRole="button"
-                accessibilityLabel="View conversation history and learning goals"
-                testID="voice-history-button"
-              >
-                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.ink} />
-              </Pressable>
-            ) : null}
-            <ThemeToggleButton />
+            <View style={styles.topRight}>
+              {actor ? (
+                <Pressable
+                  onPress={() => setShowHistorySheet(true)}
+                  style={[
+                    styles.iconCircle,
+                    { backgroundColor: elevatedSurfaceBg, borderColor: subtleBorder },
+                    surface.pointerCursor,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="View conversation history and learning goals"
+                  testID="voice-history-button"
+                >
+                  <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.ink} />
+                </Pressable>
+              ) : null}
+              <ThemeToggleButton />
+            </View>
           </View>
         </View>
 
         {/* Immersive Center Stage: Animated Orb + Status Pill + Topic & Synced Captions */}
-        <View style={styles.centerStage}>
+        <View
+          style={[
+            styles.centerStage,
+            isDesktop && styles.centerStageDesktop,
+            { paddingHorizontal: pagePaddingX },
+          ]}
+        >
           <VoiceOrb
             interactionState={ctrl.interactionState}
             micLevel={ctrl.micLevel}
@@ -811,6 +853,7 @@ export function VoiceExperienceView({
                 numberOfLines={2}
                 style={[
                   styles.stageTitle,
+                  isDesktop && styles.stageTitleDesktop,
                   { color: isDark ? '#E6E9F0' : colors.ink },
                 ]}
               >
@@ -834,15 +877,22 @@ export function VoiceExperienceView({
               }
               citations={latestCitations}
               onOpenCitation={(docId, page) => router.push(`/materials/${docId}?page=${page}`)}
+              maxWidth={isDesktop ? 620 : isTablet ? 540 : 460}
             />
           </View>
         </View>
 
         {/* Minimal Secondary Bottom Controls */}
         {actor ? (
-          <View style={styles.bottomBar}>
+          <View
+            style={[
+              styles.bottomBar,
+              isDesktop && styles.bottomBarDesktop,
+              { paddingHorizontal: pagePaddingX },
+            ]}
+          >
             {showTextComposer ? (
-              <View style={styles.composerRow}>
+              <View style={[styles.composerRow, isDesktop && styles.composerRowDesktop]}>
                 <TextInput
                   value={typedInput}
                   onChangeText={setTypedInput}
@@ -1036,7 +1086,12 @@ const createStyles = (colors: ThemeColors) =>
       backgroundColor: colors.canvas,
       justifyContent: 'space-between',
     },
+    topBarOuter: {
+      width: '100%',
+      alignItems: 'center',
+    },
     topBar: {
+      width: '100%',
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
@@ -1044,6 +1099,11 @@ const createStyles = (colors: ThemeColors) =>
       paddingTop: DESIGN_TOKENS.spacing.sm,
       paddingBottom: DESIGN_TOKENS.spacing.xs,
       gap: 10,
+    },
+    topBarDesktop: {
+      height: 54,
+      paddingTop: 0,
+      paddingBottom: 0,
     },
     topLeft: {
       flexDirection: 'row',
@@ -1074,6 +1134,11 @@ const createStyles = (colors: ThemeColors) =>
       borderColor: colors.hairline,
       backgroundColor: colors.canvasElevated,
     },
+    contextPillDesktop: {
+      maxWidth: 460,
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+    },
     contextPillText: {
       fontSize: 13,
       fontWeight: '500',
@@ -1096,6 +1161,9 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: 'center',
       paddingHorizontal: DESIGN_TOKENS.spacing.lg,
       gap: 16,
+    },
+    centerStageDesktop: {
+      gap: 22,
     },
     statusBlock: {
       alignItems: 'center',
@@ -1156,6 +1224,13 @@ const createStyles = (colors: ThemeColors) =>
       maxWidth: 380,
       paddingHorizontal: DESIGN_TOKENS.spacing.md,
     },
+    stageTitleDesktop: {
+      fontSize: 18,
+      lineHeight: 25,
+      fontWeight: '600',
+      letterSpacing: -0.3,
+      maxWidth: 580,
+    },
     errorBanner: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1196,6 +1271,10 @@ const createStyles = (colors: ThemeColors) =>
       paddingBottom: DESIGN_TOKENS.spacing.md,
       paddingTop: DESIGN_TOKENS.spacing.xs,
     },
+    bottomBarDesktop: {
+      paddingBottom: 28,
+      paddingTop: 12,
+    },
     controlsRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1226,6 +1305,9 @@ const createStyles = (colors: ThemeColors) =>
       maxWidth: 520,
       width: '100%',
       alignSelf: 'center',
+    },
+    composerRowDesktop: {
+      maxWidth: 640,
     },
     textInput: {
       flex: 1,

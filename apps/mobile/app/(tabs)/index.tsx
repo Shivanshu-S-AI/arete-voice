@@ -7,7 +7,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,6 +14,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, router } from 'expo-router';
 import { DESIGN_TOKENS, type ThemeColors } from '@arete/shared';
 import { useTheme, useThemedStyles } from '@/src/lib/themeContext';
+import { useResponsiveLayout } from '@/src/lib/responsive';
 import { useStudentSurface } from '@/src/lib/studentSurface';
 import { StudentTopBar } from '@/src/components/StudentTopBar';
 import { StatusPill } from '@/src/components/StatusPill';
@@ -30,8 +30,16 @@ export default function StudentDashboardScreen() {
   const { colors } = useTheme();
   const surface = useStudentSurface();
   const styles = useThemedStyles(createStyles);
-  const { width } = useWindowDimensions();
-  const isWide = width >= 760;
+  const {
+    isMobile,
+    isTablet,
+    isDesktop,
+    isFullDesktop,
+    pagePaddingX,
+    pagePaddingTop,
+  } = useResponsiveLayout();
+  const isWide = !isMobile;
+  const containerMaxWidth = isFullDesktop ? 1320 : 1120;
 
   const { actor, loading: authLoading, supabaseConfigured, refreshSessionActor } = useAuth();
   const queryClient = useQueryClient();
@@ -135,12 +143,16 @@ export default function StudentDashboardScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: pageBg }]} edges={['left', 'right', 'top']}>
-      <StudentTopBar section="COURSES" />
+      <StudentTopBar section="COURSES" maxWidth={containerMaxWidth} />
 
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingHorizontal: isWide ? 28 : 16, paddingTop: isWide ? 28 : 20 },
+          {
+            paddingHorizontal: pagePaddingX,
+            paddingTop: pagePaddingTop,
+            paddingBottom: isDesktop ? 56 : 48,
+          },
         ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -154,11 +166,11 @@ export default function StudentDashboardScreen() {
           />
         }
       >
-        <View style={styles.container}>
+        <View style={[styles.container, { maxWidth: containerMaxWidth }, isDesktop && styles.containerDesktop]}>
           {/* Hero Greeting + Compact Stats Pill + Join Course Action */}
-          <View style={[styles.heroRow, !isWide && styles.heroRowCompact]}>
+          <View style={[styles.heroRow, isMobile && styles.heroRowCompact]}>
             <View style={styles.heroTextCol}>
-              <Text style={[styles.heroTitle, { color: headingInk }]}>
+              <Text style={[styles.heroTitle, isDesktop && styles.heroTitleDesktop, { color: headingInk }]}>
                 {actor
                   ? `Hi, ${actor.fullName ? actor.fullName.split(' ')[0] : 'Student'}`
                   : 'Welcome to Arete'}
@@ -335,377 +347,432 @@ export default function StudentDashboardScreen() {
             </View>
           ) : null}
 
-          {/* Two-Column Asymmetric Bento Grid */}
-          {actor && dash ? (
-            <View style={isWide ? styles.bentoGrid : styles.bentoGridMobile}>
-              {/* Left Main Column: Recommended Next / Continue + Enrolled Courses */}
-              <View style={isWide ? styles.bentoLeftCol : styles.fullWidthCol}>
-                {featuredTopic ? (
+          {/* Responsive Adaptive Composition:
+              - Mobile (<768): single-column stack
+              - Tablet (768–1023): featured hero full width + 2-column row (Enrolled Courses | Recent Activity)
+              - Desktop (>=1024): asymmetric 2-column workspace (Main column | Recent Activity right rail) */}
+          {actor && dash ? (() => {
+            const cardPadStyle = isDesktop ? styles.bentoCardDesktop : undefined;
+            const useTwoColCourses = isFullDesktop && dash.enrolledCourses.length >= 2;
+
+            const featuredCard = featuredTopic ? (
+              <View
+                style={[
+                  styles.bentoCard,
+                  cardPadStyle,
+                  { backgroundColor: cardBg, borderColor: subtleBorder },
+                ]}
+              >
+                <View style={styles.rowBetween}>
+                  <View style={styles.eyebrowWithBadge}>
+                    <View
+                      style={[
+                        styles.coralIconCircle,
+                        {
+                          backgroundColor: 'rgba(242, 85, 77, 0.14)',
+                          borderColor: 'rgba(242, 85, 77, 0.35)',
+                        },
+                      ]}
+                    >
+                      <Ionicons name="flash" size={12} color="#F2554D" />
+                    </View>
+                    <Text
+                      style={[
+                        styles.eyebrowLabel,
+                        { color: monoMute, fontFamily: monoFont },
+                      ]}
+                    >
+                      {featuredTopic.eyebrow}
+                    </Text>
+                  </View>
                   <View
                     style={[
-                      styles.bentoCard,
-                      { backgroundColor: cardBg, borderColor: subtleBorder },
+                      styles.codeTag,
+                      { backgroundColor: subSurfaceBg, borderColor: subtleBorder },
                     ]}
                   >
-                    <View style={styles.rowBetween}>
-                      <View style={styles.eyebrowWithBadge}>
-                        <View
-                          style={[
-                            styles.coralIconCircle,
-                            {
-                              backgroundColor: 'rgba(242, 85, 77, 0.14)',
-                              borderColor: 'rgba(242, 85, 77, 0.35)',
-                            },
-                          ]}
-                        >
-                          <Ionicons name="flash" size={12} color="#F2554D" />
-                        </View>
-                        <Text
-                          style={[
-                            styles.eyebrowLabel,
-                            { color: monoMute, fontFamily: monoFont },
-                          ]}
-                        >
-                          {featuredTopic.eyebrow}
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.codeTag,
-                          { backgroundColor: subSurfaceBg, borderColor: subtleBorder },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.codeTagText,
-                            { color: mutedInk, fontFamily: monoFont },
-                          ]}
-                        >
-                          {featuredTopic.courseCode}
-                        </Text>
-                      </View>
-                    </View>
+                    <Text
+                      style={[
+                        styles.codeTagText,
+                        { color: mutedInk, fontFamily: monoFont },
+                      ]}
+                    >
+                      {featuredTopic.courseCode}
+                    </Text>
+                  </View>
+                </View>
 
-                    <View style={styles.heroCardBody}>
-                      <Text style={[styles.featuredTitle, { color: headingInk }]}>
-                        {featuredTopic.topicTitle}
-                      </Text>
-                      <Text style={[styles.cardDesc, { color: mutedInk }]}>
-                        {featuredTopic.description}
-                      </Text>
-                    </View>
+                <View style={styles.heroCardBody}>
+                  <Text
+                    style={[
+                      styles.featuredTitle,
+                      isDesktop && styles.featuredTitleDesktop,
+                      { color: headingInk },
+                    ]}
+                  >
+                    {featuredTopic.topicTitle}
+                  </Text>
+                  <Text style={[styles.cardDesc, { color: mutedInk }]}>
+                    {featuredTopic.description}
+                  </Text>
+                </View>
 
-                    <View style={[styles.cardDivider, { backgroundColor: hairlineSep }]} />
+                <View style={[styles.cardDivider, { backgroundColor: hairlineSep }]} />
 
-                    <View style={styles.rowBetween}>
-                      <View style={styles.objectivesMetaRow}>
-                        <Ionicons name="list-outline" size={14} color="#F59E0B" />
-                        <Text
-                          style={[
-                            styles.objectivesMetaText,
-                            { color: mutedInk, fontFamily: monoFont },
-                          ]}
-                        >
-                          {featuredTopic.metaLabel}
-                        </Text>
-                      </View>
+                <View style={styles.rowBetween}>
+                  <View style={styles.objectivesMetaRow}>
+                    <Ionicons name="list-outline" size={14} color="#F59E0B" />
+                    <Text
+                      style={[
+                        styles.objectivesMetaText,
+                        { color: mutedInk, fontFamily: monoFont },
+                      ]}
+                    >
+                      {featuredTopic.metaLabel}
+                    </Text>
+                  </View>
 
+                  <Pressable
+                    onPress={() =>
+                      router.push(
+                        `/courses/${featuredTopic.courseId}/topics/${featuredTopic.topicId}`
+                      )
+                    }
+                    style={({ pressed }) => [
+                      styles.ctaButton,
+                      {
+                        backgroundColor: isDark ? '#FFFFFF' : '#171717',
+                      },
+                      pointerCursorStyle,
+                      pressed && styles.btnPressed,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.ctaButtonText,
+                        { color: isDark ? '#0B0D11' : '#FFFFFF' },
+                      ]}
+                    >
+                      {featuredTopic.ctaLabel}
+                    </Text>
+                    <Ionicons
+                      name="arrow-forward"
+                      size={14}
+                      color={isDark ? '#0B0D11' : '#FFFFFF'}
+                    />
+                  </Pressable>
+                </View>
+
+                {extraRecommendations.length > 0 ? (
+                  <View
+                    style={[
+                      styles.moreSuggestionsWrap,
+                      { borderTopColor: hairlineSep },
+                    ]}
+                  >
+                    {extraRecommendations.slice(0, 3).map((rec) => (
                       <Pressable
+                        key={rec.topic.id}
                         onPress={() =>
-                          router.push(
-                            `/courses/${featuredTopic.courseId}/topics/${featuredTopic.topicId}`
-                          )
+                          router.push(`/courses/${rec.course.id}/topics/${rec.topic.id}`)
                         }
                         style={({ pressed }) => [
-                          styles.ctaButton,
-                          {
-                            backgroundColor: isDark ? '#FFFFFF' : '#171717',
-                          },
+                          styles.miniTopicLink,
                           pointerCursorStyle,
                           pressed && styles.btnPressed,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.ctaButtonText,
-                            { color: isDark ? '#0B0D11' : '#FFFFFF' },
-                          ]}
-                        >
-                          {featuredTopic.ctaLabel}
+                        <Text style={[styles.miniTopicText, { color: mutedInk }]}>
+                          <Text style={{ color: '#3B82F6', fontWeight: '600' }}>
+                            {rec.course.code}
+                          </Text>{' '}
+                          · {rec.topic.title}
                         </Text>
-                        <Ionicons
-                          name="arrow-forward"
-                          size={14}
-                          color={isDark ? '#0B0D11' : '#FFFFFF'}
-                        />
+                        <Ionicons name="chevron-forward" size={14} color={monoMute} />
                       </Pressable>
-                    </View>
-
-                    {extraRecommendations.length > 0 ? (
-                      <View
-                        style={[
-                          styles.moreSuggestionsWrap,
-                          { borderTopColor: hairlineSep },
-                        ]}
-                      >
-                        {extraRecommendations.slice(0, 3).map((rec) => (
-                          <Pressable
-                            key={rec.topic.id}
-                            onPress={() =>
-                              router.push(`/courses/${rec.course.id}/topics/${rec.topic.id}`)
-                            }
-                            style={({ pressed }) => [
-                              styles.miniTopicLink,
-                              pointerCursorStyle,
-                              pressed && styles.btnPressed,
-                            ]}
-                          >
-                            <Text style={[styles.miniTopicText, { color: mutedInk }]}>
-                              <Text style={{ color: '#3B82F6', fontWeight: '600' }}>
-                                {rec.course.code}
-                              </Text>{' '}
-                              · {rec.topic.title}
-                            </Text>
-                            <Ionicons name="chevron-forward" size={14} color={monoMute} />
-                          </Pressable>
-                        ))}
-                      </View>
-                    ) : null}
+                    ))}
                   </View>
                 ) : null}
+              </View>
+            ) : null;
 
-                {/* Enrolled Courses Card */}
-                <View
-                  style={[
-                    styles.bentoCard,
-                    { backgroundColor: cardBg, borderColor: subtleBorder },
-                  ]}
-                >
-                  <View style={styles.rowBetween}>
-                    <Text style={[styles.sectionTitle, { color: headingInk }]}>
-                      Enrolled Courses
+            const enrolledCard = (
+              <View
+                style={[
+                  styles.bentoCard,
+                  cardPadStyle,
+                  { backgroundColor: cardBg, borderColor: subtleBorder },
+                ]}
+              >
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.sectionTitle, { color: headingInk }]}>
+                    Enrolled Courses
+                  </Text>
+                  <View
+                    style={[
+                      styles.activeCountBadge,
+                      { backgroundColor: subSurfaceBg, borderColor: subtleBorder },
+                    ]}
+                  >
+                    <Text style={[styles.activeCountText, { color: mutedInk }]}>
+                      {dash.enrolledCourses.length} Active
                     </Text>
-                    <View
-                      style={[
-                        styles.activeCountBadge,
-                        { backgroundColor: subSurfaceBg, borderColor: subtleBorder },
-                      ]}
-                    >
-                      <Text style={[styles.activeCountText, { color: mutedInk }]}>
-                        {dash.enrolledCourses.length} Active
-                      </Text>
-                    </View>
                   </View>
+                </View>
 
-                  {dash.enrolledCourses.length === 0 ? (
-                    <View
-                      style={[
-                        styles.emptyBox,
-                        { borderColor: subtleBorder, backgroundColor: subSurfaceBg },
-                      ]}
-                    >
-                      <Text style={[styles.emptyTitle, { color: headingInk }]}>
-                        No enrolled published courses yet
-                      </Text>
-                      <Text style={[styles.cardDesc, { color: mutedInk }]}>
-                        Complete student onboarding or enter an enrolment code to unlock your courses.
-                      </Text>
-                      <ActionButton
-                        label="Open Student Onboarding"
-                        onPress={() => router.push('/(auth)/onboarding')}
-                      />
-                    </View>
-                  ) : (
-                    <View style={styles.courseList}>
-                      {dash.enrolledCourses.map((item) => (
-                        <Pressable
-                          key={item.course.id}
-                          onPress={() => router.push(`/courses/${item.course.id}`)}
-                          style={({ pressed }) => [
-                            styles.courseItemRow,
+                {dash.enrolledCourses.length === 0 ? (
+                  <View
+                    style={[
+                      styles.emptyBox,
+                      { borderColor: subtleBorder, backgroundColor: subSurfaceBg },
+                    ]}
+                  >
+                    <Text style={[styles.emptyTitle, { color: headingInk }]}>
+                      No enrolled published courses yet
+                    </Text>
+                    <Text style={[styles.cardDesc, { color: mutedInk }]}>
+                      Complete student onboarding or enter an enrolment code to unlock your courses.
+                    </Text>
+                    <ActionButton
+                      label="Open Student Onboarding"
+                      onPress={() => router.push('/(auth)/onboarding')}
+                    />
+                  </View>
+                ) : (
+                  <View
+                    style={[
+                      styles.courseList,
+                      useTwoColCourses && styles.courseListGrid,
+                    ]}
+                  >
+                    {dash.enrolledCourses.map((item) => (
+                      <Pressable
+                        key={item.course.id}
+                        onPress={() => router.push(`/courses/${item.course.id}`)}
+                        style={({ pressed }) => [
+                          styles.courseItemRow,
+                          useTwoColCourses && styles.courseItemGridCard,
+                          {
+                            backgroundColor: subSurfaceBg,
+                            borderColor: subtleBorder,
+                          },
+                          pointerCursorStyle,
+                          pressed && { opacity: 0.85 },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.courseIconBox,
                             {
-                              backgroundColor: subSurfaceBg,
-                              borderColor: subtleBorder,
+                              backgroundColor: 'rgba(59, 130, 246, 0.12)',
+                              borderColor: 'rgba(59, 130, 246, 0.25)',
                             },
-                            pointerCursorStyle,
-                            pressed && { opacity: 0.85 },
                           ]}
                         >
-                          <View
-                            style={[
-                              styles.courseIconBox,
-                              {
-                                backgroundColor: 'rgba(59, 130, 246, 0.12)',
-                                borderColor: 'rgba(59, 130, 246, 0.25)',
-                              },
-                            ]}
-                          >
-                            <Ionicons name="flask-outline" size={18} color="#3B82F6" />
-                          </View>
+                          <Ionicons name="flask-outline" size={18} color="#3B82F6" />
+                        </View>
 
-                          <View style={styles.courseItemMain}>
-                            <Text style={[styles.courseMetaLine, { color: monoMute }]}>
-                              <Text
-                                style={[
-                                  styles.courseCodeText,
-                                  {
-                                    color: isDark ? '#60A5FA' : '#2563EB',
-                                    fontFamily: monoFont,
-                                  },
-                                ]}
-                              >
-                                {item.course.code}
-                              </Text>
-                              {' · '}
-                              {item.publishedSubjectCount} subject
-                              {item.publishedSubjectCount === 1 ? '' : 's'}
-                              {' · '}
-                              {item.publishedMaterialCount} file
-                              {item.publishedMaterialCount === 1 ? '' : 's'}
-                            </Text>
+                        <View style={styles.courseItemMain}>
+                          <Text style={[styles.courseMetaLine, { color: monoMute }]}>
                             <Text
-                              numberOfLines={isWide ? 1 : 2}
-                              style={[styles.courseTitleText, { color: headingInk }]}
-                            >
-                              {item.course.title}
-                            </Text>
-                          </View>
-
-                          <View style={styles.courseRightMeta}>
-                            <View
                               style={[
-                                styles.topicCountBadge,
+                                styles.courseCodeText,
                                 {
-                                  backgroundColor: 'rgba(59, 130, 246, 0.12)',
-                                  borderColor: 'rgba(59, 130, 246, 0.30)',
+                                  color: isDark ? '#60A5FA' : '#2563EB',
+                                  fontFamily: monoFont,
                                 },
                               ]}
                             >
-                              <Ionicons
-                                name="book-outline"
-                                size={12}
-                                color={isDark ? '#60A5FA' : '#2563EB'}
-                              />
-                              <Text
-                                style={[
-                                  styles.topicCountText,
-                                  { color: isDark ? '#60A5FA' : '#2563EB' },
-                                ]}
-                              >
-                                {item.publishedTopicCount} topic
-                                {item.publishedTopicCount === 1 ? '' : 's'}
-                              </Text>
-                            </View>
-                            <Ionicons name="chevron-forward" size={16} color={monoMute} />
-                          </View>
-                        </Pressable>
-                      ))}
-                    </View>
-                  )}
-                </View>
-              </View>
+                              {item.course.code}
+                            </Text>
+                            {' · '}
+                            {item.publishedSubjectCount} subject
+                            {item.publishedSubjectCount === 1 ? '' : 's'}
+                            {' · '}
+                            {item.publishedMaterialCount} file
+                            {item.publishedMaterialCount === 1 ? '' : 's'}
+                          </Text>
+                          <Text
+                            numberOfLines={isDesktop ? 1 : 2}
+                            style={[styles.courseTitleText, { color: headingInk }]}
+                          >
+                            {item.course.title}
+                          </Text>
+                        </View>
 
-              {/* Right Column: Recent Activity Card */}
-              <View style={isWide ? styles.bentoRightCol : styles.fullWidthCol}>
-                <View
-                  style={[
-                    styles.bentoCard,
-                    { backgroundColor: cardBg, borderColor: subtleBorder },
-                  ]}
-                >
-                  <View style={styles.rowBetweenTop}>
-                    <View style={styles.flex1}>
-                      <Text
-                        style={[
-                          styles.eyebrowLabel,
-                          { color: monoMute, fontFamily: monoFont },
-                        ]}
-                      >
-                        RECENT ACTIVITY
-                      </Text>
-                      <Text
-                        style={[
-                          styles.sectionTitle,
-                          { color: headingInk, marginTop: 4 },
-                        ]}
-                      >
-                        Recently Accessed Topics
-                      </Text>
-                    </View>
-                    <View
+                        <View style={styles.courseRightMeta}>
+                          <View
+                            style={[
+                              styles.topicCountBadge,
+                              {
+                                backgroundColor: 'rgba(59, 130, 246, 0.12)',
+                                borderColor: 'rgba(59, 130, 246, 0.30)',
+                              },
+                            ]}
+                          >
+                            <Ionicons
+                              name="book-outline"
+                              size={12}
+                              color={isDark ? '#60A5FA' : '#2563EB'}
+                            />
+                            <Text
+                              style={[
+                                styles.topicCountText,
+                                { color: isDark ? '#60A5FA' : '#2563EB' },
+                              ]}
+                            >
+                              {item.publishedTopicCount} topic
+                              {item.publishedTopicCount === 1 ? '' : 's'}
+                            </Text>
+                          </View>
+                          <Ionicons name="chevron-forward" size={16} color={monoMute} />
+                        </View>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+              </View>
+            );
+
+            const recentActivityCard = (
+              <View
+                style={[
+                  styles.bentoCard,
+                  cardPadStyle,
+                  { backgroundColor: cardBg, borderColor: subtleBorder },
+                ]}
+              >
+                <View style={styles.rowBetweenTop}>
+                  <View style={styles.flex1}>
+                    <Text
                       style={[
-                        styles.historyIconCircle,
-                        { backgroundColor: subSurfaceBg, borderColor: subtleBorder },
+                        styles.eyebrowLabel,
+                        { color: monoMute, fontFamily: monoFont },
                       ]}
                     >
-                      <Ionicons name="time-outline" size={16} color={mutedInk} />
-                    </View>
-                  </View>
-
-                  {dash.recentActivity.length === 0 ? (
-                    <Text style={[styles.cardDesc, { color: mutedInk, marginTop: 6 }]}>
-                      Open any topic from an enrolled course to record your learning activity here.
+                      RECENT ACTIVITY
                     </Text>
-                  ) : (
-                    <View style={styles.activityList}>
-                      {dash.recentActivity.slice(0, 4).map((item) => (
-                        <Pressable
-                          key={item.activity.id}
-                          onPress={() =>
-                            router.push(`/courses/${item.course.id}/topics/${item.topic.id}`)
-                          }
-                          style={({ pressed }) => [
-                            styles.activityRow,
-                            {
-                              backgroundColor: subSurfaceBg,
-                              borderColor: subtleBorder,
-                            },
-                            pointerCursorStyle,
-                            pressed && { opacity: 0.85 },
-                          ]}
-                        >
-                          <View style={styles.rowBetween}>
-                            <Text
-                              numberOfLines={1}
-                              style={[styles.activityTitle, { color: headingInk }]}
-                            >
-                              {item.topic.title}
-                            </Text>
-                            <Text style={[styles.activityCount, { color: monoMute }]}>
-                              {item.activity.openCount}×
-                            </Text>
-                          </View>
-                          <Text style={[styles.activityMeta, { color: mutedInk }]}>
-                            {item.course.code} ·{' '}
-                            {new Date(item.activity.lastOpenedAt).toLocaleDateString()}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  )}
+                    <Text
+                      style={[
+                        styles.sectionTitle,
+                        { color: headingInk, marginTop: 4 },
+                      ]}
+                    >
+                      Recently Accessed Topics
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.historyIconCircle,
+                      { backgroundColor: subSurfaceBg, borderColor: subtleBorder },
+                    ]}
+                  >
+                    <Ionicons name="time-outline" size={16} color={mutedInk} />
+                  </View>
+                </View>
 
-                  {firstCourse ? (
-                    <>
-                      <View style={[styles.cardDivider, { backgroundColor: hairlineSep }]} />
+                {dash.recentActivity.length === 0 ? (
+                  <Text style={[styles.cardDesc, { color: mutedInk, marginTop: 6 }]}>
+                    Open any topic from an enrolled course to record your learning activity here.
+                  </Text>
+                ) : (
+                  <View style={styles.activityList}>
+                    {dash.recentActivity.slice(0, 4).map((item) => (
                       <Pressable
-                        onPress={() => router.push(`/courses/${firstCourse.id}`)}
+                        key={item.activity.id}
+                        onPress={() =>
+                          router.push(`/courses/${item.course.id}/topics/${item.topic.id}`)
+                        }
                         style={({ pressed }) => [
-                          styles.browseLinkRow,
+                          styles.activityRow,
+                          {
+                            backgroundColor: subSurfaceBg,
+                            borderColor: subtleBorder,
+                          },
                           pointerCursorStyle,
-                          pressed && { opacity: 0.75 },
+                          pressed && { opacity: 0.85 },
                         ]}
                       >
-                        <Text style={[styles.browseLinkText, { color: headingInk }]}>
-                          Browse {firstCourse.code} syllabus
+                        <View style={styles.rowBetween}>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.activityTitle, { color: headingInk }]}
+                          >
+                            {item.topic.title}
+                          </Text>
+                          <Text style={[styles.activityCount, { color: monoMute }]}>
+                            {item.activity.openCount}×
+                          </Text>
+                        </View>
+                        <Text style={[styles.activityMeta, { color: mutedInk }]}>
+                          {item.course.code} ·{' '}
+                          {new Date(item.activity.lastOpenedAt).toLocaleDateString()}
                         </Text>
-                        <Ionicons name="arrow-forward" size={14} color={mutedInk} />
                       </Pressable>
-                    </>
-                  ) : null}
-                </View>
+                    ))}
+                  </View>
+                )}
+
+                {firstCourse ? (
+                  <>
+                    <View style={[styles.cardDivider, { backgroundColor: hairlineSep }]} />
+                    <Pressable
+                      onPress={() => router.push(`/courses/${firstCourse.id}`)}
+                      style={({ pressed }) => [
+                        styles.browseLinkRow,
+                        pointerCursorStyle,
+                        pressed && { opacity: 0.75 },
+                      ]}
+                    >
+                      <Text style={[styles.browseLinkText, { color: headingInk }]}>
+                        Browse {firstCourse.code} syllabus
+                      </Text>
+                      <Ionicons name="arrow-forward" size={14} color={mutedInk} />
+                    </Pressable>
+                  </>
+                ) : null}
               </View>
-            </View>
-          ) : null}
+            );
+
+            if (isTablet) {
+              return (
+                <View style={styles.tabletStack}>
+                  {featuredCard}
+                  <View style={styles.tabletTwoCol}>
+                    <View style={styles.tabletLeftCol}>{enrolledCard}</View>
+                    <View style={styles.tabletRightCol}>{recentActivityCard}</View>
+                  </View>
+                </View>
+              );
+            }
+
+            if (isDesktop) {
+              return (
+                <View style={styles.bentoGridDesktop}>
+                  <View style={styles.bentoLeftColDesktop}>
+                    {featuredCard}
+                    {enrolledCard}
+                  </View>
+                  <View
+                    style={[
+                      styles.bentoRightRailDesktop,
+                      { width: isFullDesktop ? 380 : 312 },
+                    ]}
+                  >
+                    {recentActivityCard}
+                  </View>
+                </View>
+              );
+            }
+
+            return (
+              <View style={styles.bentoGridMobile}>
+                {featuredCard}
+                {enrolledCard}
+                {recentActivityCard}
+              </View>
+            );
+          })() : null}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -723,8 +790,10 @@ const createStyles = (colors: ThemeColors) =>
     },
     container: {
       width: '100%',
-      maxWidth: 1120,
       gap: 20,
+    },
+    containerDesktop: {
+      gap: 26,
     },
     heroRow: {
       flexDirection: 'row',
@@ -747,6 +816,11 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: '700',
       lineHeight: 36,
       letterSpacing: -0.9,
+    },
+    heroTitleDesktop: {
+      fontSize: 34,
+      lineHeight: 40,
+      letterSpacing: -1.05,
     },
     heroSubtitle: {
       fontSize: 13.5,
@@ -800,27 +874,38 @@ const createStyles = (colors: ThemeColors) =>
       opacity: 0.85,
       transform: [{ scale: 0.98 }],
     },
-    bentoGrid: {
+    bentoGridDesktop: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 24,
+    },
+    bentoLeftColDesktop: {
+      flex: 1,
+      minWidth: 0,
+      gap: 24,
+    },
+    bentoRightRailDesktop: {
+      flexShrink: 0,
+      gap: 24,
+    },
+    tabletStack: {
+      gap: 20,
+    },
+    tabletTwoCol: {
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: 20,
     },
+    tabletLeftCol: {
+      flex: 1.2,
+      minWidth: 0,
+    },
+    tabletRightCol: {
+      flex: 1,
+      minWidth: 0,
+    },
     bentoGridMobile: {
       flexDirection: 'column',
-      gap: 16,
-    },
-    bentoLeftCol: {
-      flex: 1.65,
-      minWidth: 0,
-      gap: 20,
-    },
-    bentoRightCol: {
-      flex: 1,
-      minWidth: 280,
-      gap: 20,
-    },
-    fullWidthCol: {
-      width: '100%',
       gap: 16,
     },
     bentoCard: {
@@ -828,6 +913,10 @@ const createStyles = (colors: ThemeColors) =>
       borderWidth: 1,
       padding: 20,
       gap: 14,
+    },
+    bentoCardDesktop: {
+      padding: 24,
+      gap: 16,
     },
     rowBetween: {
       flexDirection: 'row',
@@ -883,6 +972,11 @@ const createStyles = (colors: ThemeColors) =>
       fontWeight: '600',
       letterSpacing: -0.35,
       lineHeight: 26,
+    },
+    featuredTitleDesktop: {
+      fontSize: 22,
+      lineHeight: 29,
+      letterSpacing: -0.5,
     },
     cardDesc: {
       fontSize: 13.5,
@@ -947,6 +1041,11 @@ const createStyles = (colors: ThemeColors) =>
     courseList: {
       gap: 10,
     },
+    courseListGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 12,
+    },
     courseItemRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -954,6 +1053,11 @@ const createStyles = (colors: ThemeColors) =>
       padding: 14,
       borderRadius: 12,
       borderWidth: 1,
+    },
+    courseItemGridCard: {
+      flexBasis: '48%',
+      flexGrow: 1,
+      minWidth: 280,
     },
     courseIconBox: {
       width: 40,

@@ -17,6 +17,7 @@ export function VoiceCaptionArea({
   onRetryTts,
   citations,
   onOpenCitation,
+  maxWidth = 460,
 }: {
   text: string | null;
   muted?: boolean;
@@ -30,6 +31,7 @@ export function VoiceCaptionArea({
   onRetryTts?: () => void;
   citations?: VoiceSourceReference[];
   onOpenCitation?: (docId: string, page: number) => void;
+  maxWidth?: number;
 }) {
   const { colors, isDark } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -63,7 +65,7 @@ export function VoiceCaptionArea({
   }
 
   return (
-    <View style={styles.container} accessibilityLiveRegion="polite">
+    <View style={[styles.container, { maxWidth }]} accessibilityLiveRegion="polite">
       {trimmed ? (
         <View style={styles.captionWrap}>
           {isPlaying && playbackDuration > 0 && !expanded && !isLong ? (

@@ -8,12 +8,11 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, router } from 'expo-router';
+import { router } from 'expo-router';
 import {
   type EnrolledCourseSummary,
   type LanguagePreference,
@@ -28,6 +27,7 @@ import {
 } from '@/src/components/ui';
 import { fetchStudentProfile, updateStudentProfile } from '@/src/lib/api';
 import { useAuth } from '@/src/lib/authContext';
+import { useResponsiveLayout } from '@/src/lib/responsive';
 import { useStudentSurface } from '@/src/lib/studentSurface';
 import { useTheme } from '@/src/lib/themeContext';
 
@@ -80,10 +80,10 @@ interface InstitutionGroup {
 export default function ProfileScreen() {
   const { colors } = useTheme();
   const surface = useStudentSurface();
-  const { width } = useWindowDimensions();
-  const isWide = width >= 760;
+  const { isDesktop, isFullDesktop, pagePaddingX, pagePaddingTop } = useResponsiveLayout();
+  const containerMaxWidth = isDesktop ? (isFullDesktop ? 1180 : 1040) : 740;
 
-  const { actor, signOut, refreshSessionActor } = useAuth();
+  const { actor, loading: authLoading, signOut, refreshSessionActor } = useAuth();
   const queryClient = useQueryClient();
 
   const profileQuery = useQuery({
@@ -239,12 +239,20 @@ export default function ProfileScreen() {
       edges={['left', 'right', 'top']}
     >
       {/* Existing top navigation & theme toggle; redundant Online badge omitted on Profile */}
-      <StudentTopBar section="PROFILE" showOnlineStatus={false} />
+      <StudentTopBar
+        section="PROFILE"
+        showOnlineStatus={false}
+        maxWidth={containerMaxWidth}
+      />
 
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingHorizontal: isWide ? 28 : 16, paddingTop: isWide ? 32 : 20 },
+          {
+            paddingHorizontal: pagePaddingX,
+            paddingTop: pagePaddingTop,
+            paddingBottom: isDesktop ? 64 : 56,
+          },
         ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -257,16 +265,28 @@ export default function ProfileScreen() {
           />
         }
       >
-        <View style={styles.container}>
+        <View style={[styles.container, { maxWidth: containerMaxWidth }]}>
           {/* A. Page Header */}
           <View style={styles.pageHeader}>
-            <Text style={[styles.pageTitle, { color: surface.headingInk }]}>Your Profile</Text>
+            <Text
+              style={[
+                styles.pageTitle,
+                isDesktop && styles.pageTitleDesktop,
+                { color: surface.headingInk },
+              ]}
+            >
+              Your Profile
+            </Text>
             <Text style={[styles.pageSubtitle, { color: surface.mutedInk }]}>
               Manage your personal information and learning preferences.
             </Text>
           </View>
 
-          {!actor ? (
+          {authLoading || (actor && profileQuery.isLoading) ? (
+            <LoadingCard label="Loading profile..." />
+          ) : null}
+
+          {!authLoading && !actor ? (
             <View
               style={[
                 styles.sectionBlock,
@@ -279,25 +299,12 @@ export default function ProfileScreen() {
               <Text style={[styles.bodyText, { color: surface.mutedInk }]}>
                 Sign in with your student account to view your profile, courses, and personal notes.
               </Text>
-              <Link href="/(auth)/sign-in" asChild>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.primaryBtn,
-                    { backgroundColor: colors.primary },
-                    surface.pointerCursor,
-                    pressed && styles.pressedFade,
-                  ]}
-                >
-                  <Text style={[styles.primaryBtnText, { color: colors.onPrimary }]}>
-                    Sign In or Create Account
-                  </Text>
-                </Pressable>
-              </Link>
+              <ActionButton
+                label="Sign In or Create Account"
+                icon="log-in-outline"
+                onPress={() => router.push('/(auth)/sign-in')}
+              />
             </View>
-          ) : null}
-
-          {actor && profileQuery.isLoading ? (
-            <LoadingCard label="Loading profile..." />
           ) : null}
 
           {actor && profileQuery.isError ? (
@@ -366,12 +373,27 @@ export default function ProfileScreen() {
           ) : null}
 
           {actor ? (
-            <>
+            <View style={isDesktop ? styles.desktopGrid : styles.mobileStack}>
+              {/* Left Column on Desktop: Identity + Personal Information grouped cohesively */}
+              <View
+                style={
+                  isDesktop
+                    ? [
+                        styles.desktopLeftPanel,
+                        {
+                          width: isFullDesktop ? 420 : 360,
+                          backgroundColor: surface.cardBg,
+                          borderColor: surface.subtleBorder,
+                        },
+                      ]
+                    : styles.mobileStack
+                }
+              >
               {/* B. Profile Identity */}
               <View
                 style={[
-                  styles.identitySection,
-                  { borderTopColor: surface.hairlineSep },
+                  isDesktop ? styles.identitySectionDesktop : styles.identitySection,
+                  !isDesktop && { borderTopColor: surface.hairlineSep },
                 ]}
               >
                 <View style={styles.identityLeft}>
@@ -427,7 +449,6 @@ export default function ProfileScreen() {
 
               {/* C. Personal Information (Read-only summary + Edit Profile modal trigger) */}
               {profileData ? (
-                <>
                   <View
                     style={[
                       styles.sectionBlock,
@@ -540,12 +561,28 @@ export default function ProfileScreen() {
                       </View>
                     </View>
                   </View>
+              ) : null}
+              </View>
 
-                  {/* D. Institution & Courses + E. Course-specific Personal Notes */}
+              {/* Right Column on Desktop: Institution & Courses + Course-specific Personal Notes */}
+              {profileData ? (
+                <View
+                  style={
+                    isDesktop
+                      ? [
+                          styles.desktopRightPanel,
+                          {
+                            backgroundColor: surface.cardBg,
+                            borderColor: surface.subtleBorder,
+                          },
+                        ]
+                      : styles.fullWidthCol
+                  }
+                >
                   <View
                     style={[
-                      styles.sectionBlock,
-                      { borderTopColor: surface.hairlineSep },
+                      isDesktop ? styles.sectionBlockDesktop : styles.sectionBlock,
+                      !isDesktop && { borderTopColor: surface.hairlineSep },
                     ]}
                   >
                     <View style={styles.sectionHeaderRow}>
@@ -909,9 +946,9 @@ export default function ProfileScreen() {
                       </View>
                     )}
                   </View>
-                </>
+                </View>
               ) : null}
-            </>
+            </View>
           ) : null}
         </View>
       </ScrollView>
@@ -1136,8 +1173,33 @@ const styles = StyleSheet.create({
   },
   container: {
     width: '100%',
-    maxWidth: 720,
     gap: 24,
+  },
+  mobileStack: {
+    width: '100%',
+    gap: 24,
+  },
+  fullWidthCol: {
+    width: '100%',
+  },
+  desktopGrid: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 24,
+  },
+  desktopLeftPanel: {
+    flexShrink: 0,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 24,
+    gap: 22,
+  },
+  desktopRightPanel: {
+    flex: 1,
+    minWidth: 0,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 24,
   },
   pageHeader: {
     gap: 6,
@@ -1147,6 +1209,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     lineHeight: 36,
     letterSpacing: -0.75,
+  },
+  pageTitleDesktop: {
+    fontSize: 34,
+    lineHeight: 40,
+    letterSpacing: -1.0,
   },
   pageSubtitle: {
     fontSize: 14.5,
@@ -1169,6 +1236,12 @@ const styles = StyleSheet.create({
   identitySection: {
     borderTopWidth: 1,
     paddingTop: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 14,
+  },
+  identitySectionDesktop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1252,6 +1325,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: 22,
     gap: 14,
+  },
+  sectionBlockDesktop: {
+    gap: 16,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
