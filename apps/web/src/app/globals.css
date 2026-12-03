@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --color-primary: #171717;
@@ -57,10 +58,106 @@ html.dark {
   --font-mono: var(--font-geist-mono);
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-geist-sans), Arial, sans-serif;
+}
+
+@keyframes areteOrbFloat {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes areteHaloPulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.045);
+  }
+}
+
+@keyframes areteRingOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes areteScrollDrop {
+  0%, 100% {
+    transform: translateY(0px);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateY(5px);
+    opacity: 1;
+  }
+}
+
+@keyframes areteFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.arete-orb-float {
+  animation: areteOrbFloat 7s ease-in-out infinite;
+}
+
+.arete-halo-pulse {
+  animation: areteHaloPulse 6s ease-in-out infinite;
+}
+
+.arete-ring-spin {
+  animation: areteRingOrbit 28s linear infinite;
+}
+
+.arete-ring-spin-reverse {
+  animation: areteRingOrbit 40s linear infinite reverse;
+}
+
+.arete-scroll-cue {
+  animation: areteScrollDrop 2.4s ease-in-out infinite;
+}
+
+.arete-fade-up {
+  animation: areteFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arete-orb-float,
+  .arete-halo-pulse,
+  .arete-ring-spin,
+  .arete-ring-spin-reverse,
+  .arete-scroll-cue,
+  .arete-fade-up {
+    animation: none !important;
+  }
 }
 
 .arete-hero-mesh {

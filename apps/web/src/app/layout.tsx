@@ -15,8 +15,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Arete — Institution & Faculty Dashboard',
-  description: 'Arete AI learning intelligence platform institutional workspace.',
+  title: 'Arete — Voice-First AI Learning Intelligence',
+  description:
+    'Explore concepts, explain your thinking, and discover what you truly understand through AI-powered voice learning.',
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('arete-theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();`;

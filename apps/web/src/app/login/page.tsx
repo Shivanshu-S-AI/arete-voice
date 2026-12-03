@@ -3,10 +3,9 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Building2, GraduationCap, LogOut, ShieldCheck, UserCheck } from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
-import { StatusBadge } from '@/components/StatusBadge';
+import { AuthNavbar } from '@/components/auth/AuthNavbar';
+import { AreteOrb } from '@/components/landing/AreteOrb';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getWebPublicEnv } from '@/lib/env';
@@ -39,10 +38,33 @@ const DEMO_CREDENTIALS = {
   },
 } as const;
 
+function useViewportTier(): 'mobile' | 'tablet' | 'desktop' {
+  const [tier, setTier] = useState<'mobile' | 'tablet' | 'desktop'>('desktop');
+
+  useEffect(() => {
+    const update = () => {
+      const w = window.innerWidth;
+      if (w < 640) {
+        setTier('mobile');
+      } else if (w < 1024) {
+        setTier('tablet');
+      } else {
+        setTier('desktop');
+      }
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  return tier;
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const env = getWebPublicEnv();
+  const tier = useViewportTier();
   const initialPortal: PortalType =
     searchParams.get('portal') === 'institution' ? 'institution' : 'student';
 
@@ -54,7 +76,9 @@ function LoginForm() {
   const [institutionRole, setInstitutionRole] = useState<InstitutionRole>('teacher');
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [fullName, setFullName] = useState('');
-  const [institutionCode, setInstitutionCode] = useState<string>(DEMO_CREDENTIALS.student.institutionCode);
+  const [institutionCode, setInstitutionCode] = useState<string>(
+    DEMO_CREDENTIALS.student.institutionCode
+  );
   const [email, setEmail] = useState<string>(
     initialPortal === 'institution'
       ? DEMO_CREDENTIALS.teacher.email
@@ -347,33 +371,53 @@ function LoginForm() {
     }
   }
 
+  const formHeading =
+    portal === 'student'
+      ? mode === 'signin'
+        ? 'Student Sign In'
+        : 'Create Student Account'
+      : mode === 'signin'
+      ? institutionRole === 'admin'
+        ? 'Admin Sign In'
+        : 'Teacher Sign In'
+      : 'Create Institution Account';
+
   if (signedInUser) {
     const isStaff =
       signedInUser.role === 'faculty' || signedInUser.role === 'institution_admin';
     return (
-      <AppShell activePath="/login">
-        <div className="mx-auto max-w-md">
-          <Card className="p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <UserCheck className="h-5 w-5 text-[var(--color-link)]" aria-hidden="true" />
-                <h1 className="text-[20px] font-semibold leading-7 text-[var(--color-ink)]">
-                  Already Signed In
+      <div className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-ink)]">
+        <AuthNavbar />
+        <main className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12 sm:px-6">
+          <div className="arete-fade-up w-full max-w-[420px] rounded-[16px] border border-[var(--color-hairline)] bg-[var(--color-canvas-elevated)] p-6 sm:p-8">
+            <div className="flex items-center gap-3.5">
+              <AreteOrb size={48} phase="idle" interactive={false} showRings={false} />
+              <div>
+                <h1 className="text-[20px] font-semibold leading-7 tracking-[-0.025em] text-[var(--color-ink)]">
+                  Already signed in
                 </h1>
+                <p className="text-sm text-[var(--color-body)]">{signedInUser.email}</p>
               </div>
-              <StatusBadge label={signedInUser.role ?? 'Signed In'} tone="ok" />
             </div>
-            <p className="text-sm text-[var(--color-body)]">
-              Signed in as <span className="font-medium text-[var(--color-ink)]">{signedInUser.email}</span>.
-            </p>
-            <div className="flex flex-wrap gap-2">
+
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
               {isStaff ? (
-                <Button type="button" onClick={() => router.push('/dashboard')} className="flex-1">
-                  Open Courses Workspace
+                <Button
+                  type="button"
+                  onClick={() => router.push('/dashboard')}
+                  className="h-11 flex-1 rounded-[8px] transition-all active:scale-[0.99]"
+                >
+                  <UserCheck className="h-4 w-4" aria-hidden="true" />
+                  <span>Open Courses Workspace</span>
                 </Button>
               ) : (
-                <Button type="button" onClick={() => redirectStudentApp()} className="flex-1">
-                  Open Student Voice App
+                <Button
+                  type="button"
+                  onClick={() => redirectStudentApp()}
+                  className="h-11 flex-1 rounded-[8px] transition-all active:scale-[0.99]"
+                >
+                  <UserCheck className="h-4 w-4" aria-hidden="true" />
+                  <span>Open Student Voice App</span>
                 </Button>
               )}
               <Button
@@ -381,202 +425,313 @@ function LoginForm() {
                 variant="outline"
                 disabled={submitting}
                 onClick={() => void handleSignOutExisting()}
+                className="h-11 rounded-[8px] px-4 transition-all active:scale-[0.99]"
               >
-                <LogOut className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                Sign Out
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>Sign Out</span>
               </Button>
             </div>
-          </Card>
-        </div>
-      </AppShell>
+          </div>
+        </main>
+      </div>
     );
   }
 
   return (
-    <AppShell activePath="/login">
-      <div className="mx-auto max-w-md space-y-4">
-        <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[var(--color-hairline)] bg-[var(--color-canvas-elevated)] p-1.5">
-          <button
-            type="button"
-            onClick={() => switchPortal('student')}
-            className={`inline-flex flex-1 items-center justify-center gap-2 rounded-[8px] px-3 py-2 text-sm font-medium transition-colors ${
-              portal === 'student'
-                ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
-                : 'text-[var(--color-body)] hover:bg-[var(--color-hairline-soft)] hover:text-[var(--color-ink)]'
-            }`}
-          >
-            <GraduationCap className="h-4 w-4" aria-hidden="true" />
-            <span>Student Login</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => switchPortal('institution')}
-            className={`inline-flex flex-1 items-center justify-center gap-2 rounded-[8px] px-3 py-2 text-sm font-medium transition-colors ${
-              portal === 'institution'
-                ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
-                : 'text-[var(--color-body)] hover:bg-[var(--color-hairline-soft)] hover:text-[var(--color-ink)]'
-            }`}
-          >
-            <Building2 className="h-4 w-4" aria-hidden="true" />
-            <span>Institution Login</span>
-          </button>
-        </div>
+    <div className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-ink)]">
+      <AuthNavbar />
 
-        <Card className="p-6">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-xs font-medium uppercase leading-4 text-[var(--color-mute)]">
-                {portal === 'student' ? 'STUDENT PORTAL' : 'INSTITUTION PORTAL'}
-              </p>
-              <h1 className="mt-1 text-[20px] font-semibold leading-7 tracking-[-0.4px] text-[var(--color-ink)]">
-                {portal === 'student'
-                  ? mode === 'signin'
-                    ? 'Student Sign In'
-                    : 'Create Student Account'
-                  : mode === 'signin'
-                  ? institutionRole === 'admin'
-                    ? 'Admin Sign In'
-                    : 'Teacher Sign In'
-                  : 'Create Institution Account'}
-              </h1>
-            </div>
-            <StatusBadge
-              label={env.supabaseConfigured ? 'Demo Ready' : 'Demo Mode'}
-              tone={env.supabaseConfigured ? 'ok' : 'warn'}
-            />
-          </div>
+      <main className="relative overflow-x-clip">
+        {/* Subtle pearl-lavender atmospheric gradient */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-80"
+          style={{
+            background:
+              tier === 'desktop'
+                ? 'radial-gradient(ellipse 46% 58% at 24% 46%, rgba(255,255,255,0.06) 0%, rgba(196,181,253,0.10) 42%, rgba(139,92,246,0.05) 65%, transparent 82%)'
+                : 'radial-gradient(ellipse 64% 38% at 50% 8%, rgba(196,181,253,0.10) 0%, rgba(139,92,246,0.05) 48%, transparent 78%)',
+          }}
+        />
 
-          {portal === 'institution' ? (
-            <div className="mt-4 grid grid-cols-2 gap-2 rounded-[10px] border border-[var(--color-hairline)] bg-[var(--color-canvas)] p-1">
-              <button
-                type="button"
-                onClick={() => switchInstitutionRole('teacher')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-[7px] px-3 py-1.5 text-xs font-medium transition-colors ${
-                  institutionRole === 'teacher'
-                    ? 'bg-[var(--color-canvas-elevated)] text-[var(--color-ink)] shadow-xs ring-1 ring-[var(--color-hairline)]'
-                    : 'text-[var(--color-body)] hover:text-[var(--color-ink)]'
-                }`}
-              >
-                <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Teacher Login</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => switchInstitutionRole('admin')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-[7px] px-3 py-1.5 text-xs font-medium transition-colors ${
-                  institutionRole === 'admin'
-                    ? 'bg-[var(--color-canvas-elevated)] text-[var(--color-ink)] shadow-xs ring-1 ring-[var(--color-hairline)]'
-                    : 'text-[var(--color-body)] hover:text-[var(--color-ink)]'
-                }`}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Admin Login</span>
-              </button>
-            </div>
-          ) : null}
-
-          <div className="mt-4 flex gap-2">
-            <Button
-              type="button"
-              variant={mode === 'signin' ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => switchAuthMode('signin')}
-            >
-              Sign In
-            </Button>
-            <Button
-              type="button"
-              variant={mode === 'signup' ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => switchAuthMode('signup')}
-            >
-              Create Account
-            </Button>
-          </div>
-
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <div>
-              <Label htmlFor="institution-code">Institution Code</Label>
-              <Input
-                id="institution-code"
-                type="text"
-                value={institutionCode}
-                onChange={(e) => setInstitutionCode(e.target.value.toUpperCase())}
-                placeholder="ARETE-DEMO"
-                className="mt-1 font-mono uppercase"
-              />
-            </div>
-
-            {mode === 'signup' ? (
-              <div>
-                <Label htmlFor="full-name">Full Name</Label>
-                <Input
-                  id="full-name"
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder={portal === 'student' ? 'Kabir Mehta' : 'Dr. Asha Verma'}
-                  className="mt-1"
+        <div className="relative mx-auto flex min-h-[calc(100vh-4rem)] max-w-[1140px] flex-col justify-start px-4 pb-10 pt-5 sm:px-6 sm:py-10 lg:justify-center lg:py-12">
+          <div className="grid items-center gap-6 sm:gap-8 lg:grid-cols-[1fr_430px] lg:gap-14">
+            {/* Compact Brand Header for Mobile & Tablet (hidden on Desktop) */}
+            {tier !== 'desktop' ? (
+              <div className="arete-fade-up mx-auto flex w-full max-w-[440px] items-center gap-4 lg:hidden">
+                <AreteOrb
+                  size={tier === 'mobile' ? 56 : 84}
+                  phase="idle"
+                  interactive={false}
+                  showRings={false}
+                  showHalo={tier === 'tablet'}
+                  className="shrink-0"
                 />
+                <div className="min-w-0">
+                  <h1 className="text-[22px] font-semibold leading-[1.18] tracking-[-0.03em] text-[var(--color-ink)] sm:text-[28px]">
+                    Sign in to Arete
+                  </h1>
+                </div>
               </div>
             ) : null}
 
-            <div>
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={
-                  portal === 'student' ? 'student@arete.local' : 'faculty@arete.local'
-                }
-                className="mt-1"
-              />
-            </div>
+            {/* Desktop Split-Screen Left Column: Pearl Orb + Editorial Intro */}
+            {tier === 'desktop' ? (
+              <div className="arete-fade-up hidden lg:flex lg:flex-col lg:items-start">
+                <div className="mb-8 flex items-center justify-start">
+                  <AreteOrb size={220} phase="idle" interactive showRings showHalo />
+                </div>
 
-            <div>
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="mt-1"
-              />
-            </div>
+                <h1 className="max-w-[460px] text-[42px] font-semibold leading-[1.08] tracking-[-0.035em] text-[var(--color-ink)] xl:text-[46px]">
+                  Speak concepts.{' '}
+                  <span className="bg-gradient-to-r from-[#4c1d95] via-[#7c3aed] to-[#a78bfa] bg-clip-text text-transparent dark:from-[#ffffff] dark:via-[#ede9fe] dark:to-[#a78bfa]">
+                    Continue learning.
+                  </span>
+                </h1>
 
-            {errorMessage ? (
+                <p className="mt-4 max-w-[400px] text-base leading-7 text-[var(--color-body)]">
+                  Sign in as a student or institution user.
+                </p>
+              </div>
+            ) : null}
+
+            {/* Auth Form Panel (approx. 400–440px on tablet & desktop, full width on mobile) */}
+            <section
+              aria-label="Authentication"
+              className="arete-fade-up mx-auto w-full max-w-[440px] rounded-[16px] border border-[var(--color-hairline)] bg-[var(--color-canvas-elevated)] p-5 sm:p-7 lg:mx-0 lg:w-[430px]"
+            >
+              {/* Student / Institution Portal Selector */}
               <div
-                role="alert"
-                className="rounded-[6px] border border-[var(--color-error)]/30 bg-[var(--color-error-soft)] p-3 text-sm text-[var(--color-error-deep)]"
+                role="tablist"
+                aria-label="Account type"
+                className="grid grid-cols-2 gap-1.5 rounded-[10px] border border-[var(--color-hairline)] bg-[var(--color-canvas)] p-1"
               >
-                {errorMessage}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={portal === 'student'}
+                  onClick={() => switchPortal('student')}
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[7px] px-3 text-sm font-medium transition-all duration-150 ${
+                    portal === 'student'
+                      ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)] shadow-xs'
+                      : 'text-[var(--color-body)] hover:bg-[var(--color-hairline-soft)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Student</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={portal === 'institution'}
+                  onClick={() => switchPortal('institution')}
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[7px] px-3 text-sm font-medium transition-all duration-150 ${
+                    portal === 'institution'
+                      ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)] shadow-xs'
+                      : 'text-[var(--color-body)] hover:bg-[var(--color-hairline-soft)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Institution</span>
+                </button>
               </div>
-            ) : null}
 
-            {successMessage ? (
-              <div className="rounded-[6px] border border-[var(--color-link)]/30 bg-[var(--color-link-soft)] p-3 text-sm text-[var(--color-link-deep)]">
-                {successMessage}
+              {/* Clean Form Heading */}
+              <div className="mt-5">
+                <h2 className="text-[20px] font-semibold leading-7 tracking-[-0.025em] text-[var(--color-ink)] sm:text-[22px]">
+                  {formHeading}
+                </h2>
               </div>
-            ) : null}
 
-            <Button type="submit" disabled={submitting} className="w-full">
-              {submitting
-                ? mode === 'signin'
-                  ? 'Signing in...'
-                  : 'Creating account...'
-                : mode === 'signin'
-                ? 'Sign In'
-                : 'Create Account'}
-            </Button>
-          </form>
-        </Card>
-      </div>
-    </AppShell>
+              {/* Institution Sub-role Selector (Teacher / Admin) */}
+              {portal === 'institution' ? (
+                <div
+                  role="group"
+                  aria-label="Institution role"
+                  className="mt-3.5 grid grid-cols-2 gap-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() => switchInstitutionRole('teacher')}
+                    className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[8px] border px-3 text-xs font-medium transition-colors ${
+                      institutionRole === 'teacher'
+                        ? 'border-[var(--color-ink)]/30 bg-[var(--color-hairline-soft)] text-[var(--color-ink)]'
+                        : 'border-[var(--color-hairline)] bg-transparent text-[var(--color-body)] hover:text-[var(--color-ink)]'
+                    }`}
+                  >
+                    <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Teacher Login</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchInstitutionRole('admin')}
+                    className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[8px] border px-3 text-xs font-medium transition-colors ${
+                      institutionRole === 'admin'
+                        ? 'border-[var(--color-ink)]/30 bg-[var(--color-hairline-soft)] text-[var(--color-ink)]'
+                        : 'border-[var(--color-hairline)] bg-transparent text-[var(--color-body)] hover:text-[var(--color-ink)]'
+                    }`}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Admin Login</span>
+                  </button>
+                </div>
+              ) : null}
+
+              {/* Sign In / Create Account Tabs */}
+              <div
+                role="tablist"
+                aria-label="Authentication mode"
+                className="mt-4 grid grid-cols-2 border-b border-[var(--color-hairline)]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'signin'}
+                  onClick={() => switchAuthMode('signin')}
+                  className={`relative min-h-[44px] text-sm font-medium transition-colors ${
+                    mode === 'signin'
+                      ? 'text-[var(--color-ink)]'
+                      : 'text-[var(--color-mute)] hover:text-[var(--color-body)]'
+                  }`}
+                >
+                  Sign In
+                  <span
+                    className={`absolute inset-x-0 bottom-0 h-[2px] rounded-full transition-opacity duration-200 ${
+                      mode === 'signin'
+                        ? 'bg-[var(--color-ink)] opacity-100'
+                        : 'opacity-0'
+                    }`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'signup'}
+                  onClick={() => switchAuthMode('signup')}
+                  className={`relative min-h-[44px] text-sm font-medium transition-colors ${
+                    mode === 'signup'
+                      ? 'text-[var(--color-ink)]'
+                      : 'text-[var(--color-mute)] hover:text-[var(--color-body)]'
+                  }`}
+                >
+                  Create Account
+                  <span
+                    className={`absolute inset-x-0 bottom-0 h-[2px] rounded-full transition-opacity duration-200 ${
+                      mode === 'signup'
+                        ? 'bg-[var(--color-ink)] opacity-100'
+                        : 'opacity-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Form Fields */}
+              <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+                <div>
+                  <Label
+                    htmlFor="institution-code"
+                    className="text-xs font-medium text-[var(--color-body)]"
+                  >
+                    Institution Code
+                  </Label>
+                  <Input
+                    id="institution-code"
+                    type="text"
+                    value={institutionCode}
+                    onChange={(e) => setInstitutionCode(e.target.value.toUpperCase())}
+                    placeholder="ARETE-DEMO"
+                    className="mt-1.5 h-11 rounded-[8px] font-mono uppercase transition-colors focus-visible:border-[var(--color-ink)] focus-visible:ring-2 focus-visible:ring-[#a78bfa]/30"
+                  />
+                </div>
+
+                {mode === 'signup' ? (
+                  <div>
+                    <Label
+                      htmlFor="full-name"
+                      className="text-xs font-medium text-[var(--color-body)]"
+                    >
+                      Full Name
+                    </Label>
+                    <Input
+                      id="full-name"
+                      type="text"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder={portal === 'student' ? 'Kabir Mehta' : 'Dr. Asha Verma'}
+                      className="mt-1.5 h-11 rounded-[8px] transition-colors focus-visible:border-[var(--color-ink)] focus-visible:ring-2 focus-visible:ring-[#a78bfa]/30"
+                    />
+                  </div>
+                ) : null}
+
+                <div>
+                  <Label htmlFor="email" className="text-xs font-medium text-[var(--color-body)]">
+                    Email
+                  </Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={
+                      portal === 'student' ? 'student@arete.local' : 'faculty@arete.local'
+                    }
+                    className="mt-1.5 h-11 rounded-[8px] transition-colors focus-visible:border-[var(--color-ink)] focus-visible:ring-2 focus-visible:ring-[#a78bfa]/30"
+                  />
+                </div>
+
+                <div>
+                  <Label
+                    htmlFor="password"
+                    className="text-xs font-medium text-[var(--color-body)]"
+                  >
+                    Password
+                  </Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="mt-1.5 h-11 rounded-[8px] transition-colors focus-visible:border-[var(--color-ink)] focus-visible:ring-2 focus-visible:ring-[#a78bfa]/30"
+                  />
+                </div>
+
+                {errorMessage ? (
+                  <div
+                    role="alert"
+                    className="rounded-[8px] border border-[var(--color-error)]/30 bg-[var(--color-error-soft)] p-3 text-sm text-[var(--color-error-deep)]"
+                  >
+                    {errorMessage}
+                  </div>
+                ) : null}
+
+                {successMessage ? (
+                  <div className="rounded-[8px] border border-[#8b5cf6]/35 bg-[#8b5cf6]/10 p-3 text-sm text-[#6d28d9] dark:text-[#e9d5ff]">
+                    {successMessage}
+                  </div>
+                ) : null}
+
+                <Button
+                  type="submit"
+                  disabled={submitting}
+                  className="mt-1 h-11 w-full rounded-[8px] text-sm font-medium transition-all duration-150 active:scale-[0.99]"
+                >
+                  {submitting
+                    ? mode === 'signin'
+                      ? 'Signing in...'
+                      : 'Creating account...'
+                    : mode === 'signin'
+                    ? 'Sign In'
+                    : 'Create Account'}
+                </Button>
+              </form>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }
 
@@ -584,11 +739,14 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <AppShell activePath="/login">
-          <div className="mx-auto max-w-md">
-            <Card className="p-6 text-sm text-[var(--color-body)]">Loading sign in...</Card>
+        <div className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-ink)]">
+          <AuthNavbar />
+          <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-[440px] items-center justify-center px-4 py-12">
+            <div className="w-full rounded-[16px] border border-[var(--color-hairline)] bg-[var(--color-canvas-elevated)] p-6 text-sm text-[var(--color-body)]">
+              Loading sign in...
+            </div>
           </div>
-        </AppShell>
+        </div>
       }
     >
       <LoginForm />
