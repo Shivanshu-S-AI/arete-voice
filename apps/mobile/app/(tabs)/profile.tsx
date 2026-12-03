@@ -16,7 +16,7 @@ import { router } from 'expo-router';
 import {
   type EnrolledCourseSummary,
   type LanguagePreference,
-  type MembershipStatus,
+  type StudentCourseHierarchyProgress,
   type UserRole,
 } from '@arete/shared';
 import { StudentTopBar } from '@/src/components/StudentTopBar';
@@ -25,7 +25,7 @@ import {
   LoadingCard,
   StateNoticeCard,
 } from '@/src/components/ui';
-import { fetchStudentProfile, updateStudentProfile } from '@/src/lib/api';
+import { fetchStudentProfile, fetchStudentProgress, updateStudentProfile } from '@/src/lib/api';
 import { useAuth } from '@/src/lib/authContext';
 import { useResponsiveLayout } from '@/src/lib/responsive';
 import { useStudentSurface } from '@/src/lib/studentSurface';
@@ -61,19 +61,18 @@ function getInitials(name: string | null | undefined, email: string | null | und
   return (email ?? 'ST').slice(0, 2).toUpperCase();
 }
 
-function formatMembershipStatus(status: MembershipStatus): string | null {
-  if (status === 'invited') return 'Invited';
-  if (status === 'suspended') return 'Suspended';
-  return null;
+interface SubjectEntry {
+  key: string;
+  courseId: string;
+  subjectId: string;
+  title: string;
+  topics: Array<{ id: string; title: string }>;
 }
 
 interface InstitutionGroup {
   key: string;
   institutionId: string | null;
   name: string;
-  code: string | null;
-  roleLabel: string;
-  statusNote: string | null;
   courses: EnrolledCourseSummary[];
 }
 
@@ -92,6 +91,12 @@ export default function ProfileScreen() {
     enabled: Boolean(actor),
   });
 
+  const progressQuery = useQuery({
+    queryKey: ['student-progress', actor?.userId],
+    queryFn: fetchStudentProgress,
+    enabled: Boolean(actor),
+  });
+
   // Page feedback & interactive modals/accordions
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
@@ -102,7 +107,7 @@ export default function ProfileScreen() {
   const [modalError, setModalError] = useState<string | null>(null);
 
   const [expandedInstitutions, setExpandedInstitutions] = useState<Record<string, boolean>>({});
-  const [expandedCourses, setExpandedCourses] = useState<Record<string, boolean>>({});
+  const [expandedSubjects, setExpandedSubjects] = useState<Record<string, boolean>>({});
 
   const profileData = profileQuery.data;
 
@@ -132,9 +137,6 @@ export default function ProfileScreen() {
         key,
         institutionId: instId ?? null,
         name: entry.institution?.name ?? 'Institution',
-        code: entry.institution?.code ?? null,
-        roleLabel: ROLE_LABELS[entry.membership.role] ?? entry.membership.role,
-        statusNote: formatMembershipStatus(entry.membership.status),
         courses: [],
       });
     }
@@ -147,16 +149,12 @@ export default function ProfileScreen() {
         existing.courses.push(courseSummary);
       } else if (courseSummary.institution) {
         const createdKey = courseSummary.institution.id;
-        const createdGroup: InstitutionGroup = {
+        grouped.set(createdKey, {
           key: createdKey,
           institutionId: courseSummary.institution.id,
           name: courseSummary.institution.name,
-          code: courseSummary.institution.code,
-          roleLabel: ROLE_LABELS[primaryRole] ?? 'Student',
-          statusNote: null,
           courses: [courseSummary],
-        };
-        grouped.set(createdKey, createdGroup);
+        });
       } else {
         ungroupedCourses.push(courseSummary);
       }
@@ -168,14 +166,19 @@ export default function ProfileScreen() {
         key: 'other-courses',
         institutionId: null,
         name: 'Other Enrolled Courses',
-        code: null,
-        roleLabel: ROLE_LABELS[primaryRole] ?? 'Student',
-        statusNote: null,
         courses: ungroupedCourses,
       });
     }
     return result;
-  }, [profileData, primaryRole]);
+  }, [profileData]);
+
+  const hierarchyByCourseId = useMemo(() => {
+    const map = new Map<string, StudentCourseHierarchyProgress>();
+    for (const courseNode of progressQuery.data?.hierarchy ?? []) {
+      map.set(courseNode.course.id, courseNode);
+    }
+    return map;
+  }, [progressQuery.data?.hierarchy]);
 
   function openEditModal() {
     setModalError(null);
@@ -212,26 +215,18 @@ export default function ProfileScreen() {
   }
 
   function toggleInstitution(key: string) {
-    setExpandedInstitutions((prev) => ({ ...prev, [key]: !prev[key] }));
+    setExpandedInstitutions((prev) => ({
+      ...prev,
+      [key]: prev[key] === false,
+    }));
   }
 
-  function toggleCourse(courseId: string) {
-    setExpandedCourses((prev) => ({ ...prev, [courseId]: !prev[courseId] }));
+  function toggleSubject(subjectKey: string) {
+    setExpandedSubjects((prev) => ({ ...prev, [subjectKey]: !prev[subjectKey] }));
   }
 
   const interactiveBlue = surface.tones.info.text;
   const initials = getInitials(currentFullName, currentEmail);
-  const totalInstitutions = institutionGroups.filter((g) => g.institutionId !== null).length;
-  const totalCourses = profileData?.enrolledCourses.length ?? 0;
-
-  const institutionCountSummary = [
-    totalInstitutions > 0
-      ? `${totalInstitutions} ${totalInstitutions === 1 ? 'institution' : 'institutions'}`
-      : null,
-    `${totalCourses} ${totalCourses === 1 ? 'course' : 'courses'}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
 
   return (
     <SafeAreaView
@@ -257,9 +252,12 @@ export default function ProfileScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
-            refreshing={profileQuery.isRefetching}
+            refreshing={profileQuery.isRefetching || progressQuery.isRefetching}
             onRefresh={() => {
-              if (actor) void profileQuery.refetch();
+              if (actor) {
+                void profileQuery.refetch();
+                void progressQuery.refetch();
+              }
             }}
             tintColor={surface.headingInk}
           />
@@ -605,9 +603,6 @@ export default function ProfileScreen() {
                         <Text style={[styles.sectionTitle, { color: surface.headingInk }]}>
                           Institution &amp; Courses
                         </Text>
-                        <Text style={[styles.countHint, { color: surface.monoMute }]}>
-                          {institutionCountSummary}
-                        </Text>
                       </View>
 
                       <Pressable
@@ -636,8 +631,27 @@ export default function ProfileScreen() {
                     ) : (
                       <View style={styles.accordionGroup}>
                         {institutionGroups.map((group, idx) => {
-                          const isExpanded = Boolean(expandedInstitutions[group.key]);
+                          const isExpanded = expandedInstitutions[group.key] !== false;
                           const isLastInst = idx === institutionGroups.length - 1;
+                          const subjects: SubjectEntry[] = [];
+                          for (const ec of group.courses) {
+                            const courseHierarchy = hierarchyByCourseId.get(ec.course.id);
+                            for (const subjNode of courseHierarchy?.subjects ?? []) {
+                              subjects.push({
+                                key: `${ec.course.id}:${subjNode.subject.id}`,
+                                courseId: ec.course.id,
+                                subjectId: subjNode.subject.id,
+                                title: subjNode.subject.title,
+                                topics: subjNode.chapters.flatMap((ch) =>
+                                  ch.topics.map((tNode) => ({
+                                    id: tNode.topic.id,
+                                    title: tNode.topic.title,
+                                  }))
+                                ),
+                              });
+                            }
+                          }
+
                           return (
                             <View
                               key={group.key}
@@ -649,10 +663,13 @@ export default function ProfileScreen() {
                                 },
                               ]}
                             >
+                              {/* Level 1: Compact Institution Parent Heading */}
                               <Pressable
                                 onPress={() => toggleInstitution(group.key)}
                                 accessibilityRole="button"
-                                accessibilityLabel={`${group.name}, ${group.roleLabel}`}
+                                accessibilityLabel={`${group.name}, ${group.courses.length} ${
+                                  group.courses.length === 1 ? 'course' : 'courses'
+                                }`}
                                 accessibilityState={{ expanded: isExpanded }}
                                 style={({ pressed }) => [
                                   styles.institutionTrigger,
@@ -660,278 +677,216 @@ export default function ProfileScreen() {
                                   pressed && styles.pressedFade,
                                 ]}
                               >
-                                <View
-                                  style={[
-                                    styles.rowBadgeIcon,
-                                    {
-                                      backgroundColor: surface.tones.success.bg,
-                                      borderColor: surface.tones.success.border,
-                                    },
-                                  ]}
-                                >
+                                <View style={styles.institutionHeadingLeft}>
                                   <Ionicons
                                     name="business-outline"
                                     size={15}
                                     color={surface.tones.success.text}
                                   />
-                                </View>
-                                <View style={styles.institutionTriggerMain}>
                                   <Text
+                                    numberOfLines={1}
                                     style={[styles.institutionName, { color: surface.headingInk }]}
                                   >
                                     {group.name}
                                   </Text>
-                                  <View style={styles.institutionMetaRow}>
-                                    <Text style={[styles.metaMuted, { color: surface.mutedInk }]}>
-                                      {group.roleLabel}
-                                    </Text>
-                                    {group.code ? (
-                                      <>
-                                        <Text style={[styles.metaDot, { color: surface.monoMute }]}>
-                                          ·
-                                        </Text>
-                                        <Text
-                                          style={[
-                                            styles.metaMono,
-                                            { color: surface.monoMute, fontFamily: surface.monoFont },
-                                          ]}
-                                        >
-                                          {group.code}
-                                        </Text>
-                                      </>
-                                    ) : null}
-                                    <Text style={[styles.metaDot, { color: surface.monoMute }]}>
-                                      ·
-                                    </Text>
-                                    <Text style={[styles.metaMuted, { color: surface.mutedInk }]}>
-                                      {group.courses.length}{' '}
-                                      {group.courses.length === 1 ? 'course' : 'courses'}
-                                    </Text>
-                                    {group.statusNote ? (
-                                      <>
-                                        <Text style={[styles.metaDot, { color: surface.monoMute }]}>
-                                          ·
-                                        </Text>
-                                        <Text
-                                          style={[
-                                            styles.metaMuted,
-                                            { color: surface.tones.warning.text },
-                                          ]}
-                                        >
-                                          {group.statusNote}
-                                        </Text>
-                                      </>
-                                    ) : null}
-                                  </View>
+                                  <Text style={[styles.institutionCount, { color: surface.monoMute }]}>
+                                    {group.courses.length}{' '}
+                                    {group.courses.length === 1 ? 'course' : 'courses'}
+                                  </Text>
                                 </View>
 
                                 <Ionicons
                                   name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                                  size={16}
+                                  size={15}
                                   color={surface.monoMute}
                                 />
                               </Pressable>
 
+                              {/* Level 2: Subjects (primary visible items) */}
                               {isExpanded ? (
-                                <View
-                                  style={[
-                                    styles.institutionBody,
-                                    { borderLeftColor: surface.subtleBorder },
-                                  ]}
-                                >
+                                <View style={styles.subjectsList}>
                                   {group.courses.length === 0 ? (
                                     <Text style={[styles.emptyInline, { color: surface.mutedInk }]}>
                                       No enrolled courses under this institution yet.
                                     </Text>
+                                  ) : progressQuery.isLoading && !progressQuery.data ? (
+                                    <Text style={[styles.emptyInline, { color: surface.monoMute }]}>
+                                      Loading subjects...
+                                    </Text>
+                                  ) : subjects.length === 0 ? (
+                                    <Text style={[styles.emptyInline, { color: surface.mutedInk }]}>
+                                      No published subjects yet.
+                                    </Text>
                                   ) : (
-                                    group.courses.map((ec, cIdx) => {
-                                      const courseExpanded = Boolean(expandedCourses[ec.course.id]);
-                                      const isLastCourse = cIdx === group.courses.length - 1;
-                                      const noteCount = ec.supplementaryDocumentCount;
-                                      const courseMetaParts = [
-                                        `${ec.publishedSubjectCount} ${
-                                          ec.publishedSubjectCount === 1 ? 'subject' : 'subjects'
-                                        }`,
-                                        `${ec.publishedTopicCount} ${
-                                          ec.publishedTopicCount === 1 ? 'topic' : 'topics'
-                                        }`,
-                                        ec.course.academicTerm,
-                                      ].filter(Boolean);
+                                    subjects.map((subj, sIdx) => {
+                                      const subjectExpanded = Boolean(expandedSubjects[subj.key]);
+                                      const isLastSubject = sIdx === subjects.length - 1;
 
                                       return (
                                         <View
-                                          key={ec.course.id}
+                                          key={subj.key}
                                           style={[
-                                            styles.courseItem,
-                                            !isLastCourse && {
+                                            styles.subjectItem,
+                                            !isLastSubject && {
                                               borderBottomWidth: 1,
                                               borderBottomColor: surface.hairlineSep,
                                             },
                                           ]}
                                         >
-                                          <Pressable
-                                            onPress={() => toggleCourse(ec.course.id)}
-                                            accessibilityRole="button"
-                                            accessibilityLabel={`${ec.course.code} ${ec.course.title}`}
-                                            accessibilityState={{ expanded: courseExpanded }}
-                                            style={({ pressed }) => [
-                                              styles.courseTrigger,
-                                              surface.pointerCursor,
-                                              pressed && styles.pressedFade,
-                                            ]}
-                                          >
-                                            <View
-                                              style={[
-                                                styles.rowBadgeIcon,
-                                                {
-                                                  backgroundColor: surface.tones.info.bg,
-                                                  borderColor: surface.tones.info.border,
-                                                },
+                                          <View style={styles.subjectRow}>
+                                            <Pressable
+                                              onPress={() => toggleSubject(subj.key)}
+                                              accessibilityRole="button"
+                                              accessibilityLabel={subj.title}
+                                              accessibilityState={{ expanded: subjectExpanded }}
+                                              style={({ pressed }) => [
+                                                styles.subjectTrigger,
+                                                surface.pointerCursor,
+                                                pressed && styles.pressedFade,
                                               ]}
                                             >
-                                              <Ionicons
-                                                name="flask-outline"
-                                                size={15}
-                                                color={surface.tones.info.text}
-                                              />
-                                            </View>
-                                            <View style={styles.courseTriggerMain}>
-                                              <View style={styles.courseTitleLine}>
-                                                <Text
-                                                  style={[
-                                                    styles.courseCode,
-                                                    {
-                                                      color: interactiveBlue,
-                                                      fontFamily: surface.monoFont,
-                                                    },
-                                                  ]}
-                                                >
-                                                  {ec.course.code}
-                                                </Text>
-                                                <Text
-                                                  numberOfLines={1}
-                                                  style={[
-                                                    styles.courseTitle,
-                                                    { color: surface.headingInk },
-                                                  ]}
-                                                >
-                                                  {ec.course.title}
-                                                </Text>
-                                              </View>
-                                              <Text
-                                                style={[
-                                                  styles.metaMuted,
-                                                  { color: surface.mutedInk },
-                                                ]}
-                                              >
-                                                {courseMetaParts.join(' · ')}
-                                              </Text>
-                                            </View>
-
-                                            <Ionicons
-                                              name={courseExpanded ? 'chevron-up' : 'chevron-down'}
-                                              size={15}
-                                              color={surface.monoMute}
-                                            />
-                                          </Pressable>
-
-                                          {courseExpanded ? (
-                                            <View
-                                              style={[
-                                                styles.courseDetails,
-                                                {
-                                                  backgroundColor: surface.nestedBg,
-                                                  borderColor: surface.hairlineSep,
-                                                },
-                                              ]}
-                                            >
-                                              <View style={styles.courseStatsLine}>
-                                                <Text
-                                                  style={[
-                                                    styles.metaMuted,
-                                                    { color: surface.mutedInk },
-                                                  ]}
-                                                >
-                                                  {ec.publishedObjectiveCount}{' '}
-                                                  {ec.publishedObjectiveCount === 1
-                                                    ? 'objective'
-                                                    : 'objectives'}{' '}
-                                                  · {ec.publishedMaterialCount}{' '}
-                                                  {ec.publishedMaterialCount === 1
-                                                    ? 'course file'
-                                                    : 'course files'}
-                                                  {ec.programme ? ` · ${ec.programme.title}` : ''}
-                                                </Text>
-                                              </View>
-
-                                              {/* E. Course-specific Personal Supplementary Notes */}
                                               <View
                                                 style={[
-                                                  styles.notesRow,
-                                                  { borderTopColor: surface.hairlineSep },
+                                                  styles.rowBadgeIcon,
+                                                  {
+                                                    backgroundColor: surface.tones.info.bg,
+                                                    borderColor: surface.tones.info.border,
+                                                  },
                                                 ]}
                                               >
-                                                <View style={styles.notesInfoCluster}>
-                                                  <Ionicons
-                                                    name="document-text-outline"
-                                                    size={15}
-                                                    color={surface.tones.warning.text}
-                                                  />
-                                                  <Text
-                                                    style={[
-                                                      styles.notesCountText,
-                                                      {
-                                                        color:
-                                                          noteCount > 0
-                                                            ? surface.headingInk
-                                                            : surface.mutedInk,
-                                                      },
-                                                    ]}
-                                                  >
-                                                    {noteCount > 0
-                                                      ? `${noteCount} personal ${
-                                                          noteCount === 1 ? 'note' : 'notes'
-                                                        }`
-                                                      : 'No personal notes'}
-                                                  </Text>
-                                                </View>
+                                                <Ionicons
+                                                  name="flask-outline"
+                                                  size={15}
+                                                  color={surface.tones.info.text}
+                                                />
+                                              </View>
+                                              <Text
+                                                numberOfLines={1}
+                                                style={[
+                                                  styles.subjectTitle,
+                                                  { color: surface.headingInk },
+                                                ]}
+                                              >
+                                                {subj.title}
+                                              </Text>
+                                            </Pressable>
 
-                                                <Pressable
-                                                  onPress={() =>
-                                                    router.push(
-                                                      `/courses/${ec.course.id}/supplementary`
-                                                    )
+                                            <View style={styles.subjectRightActions}>
+                                              <Pressable
+                                                onPress={() =>
+                                                  router.push(
+                                                    `/courses/${subj.courseId}/supplementary`
+                                                  )
+                                                }
+                                                accessibilityRole="button"
+                                                accessibilityLabel={`Personal notes for ${subj.title}`}
+                                                style={({ pressed }) => [
+                                                  styles.subjectNotesBtn,
+                                                  surface.pointerCursor,
+                                                  pressed && styles.pressedFade,
+                                                ]}
+                                              >
+                                                <Ionicons
+                                                  name="document-text-outline"
+                                                  size={15}
+                                                  color={surface.monoMute}
+                                                />
+                                              </Pressable>
+
+                                              <Pressable
+                                                onPress={() => toggleSubject(subj.key)}
+                                                accessibilityRole="button"
+                                                accessibilityLabel={
+                                                  subjectExpanded
+                                                    ? `Collapse ${subj.title}`
+                                                    : `Expand ${subj.title}`
+                                                }
+                                                style={({ pressed }) => [
+                                                  styles.subjectChevronBtn,
+                                                  surface.pointerCursor,
+                                                  pressed && styles.pressedFade,
+                                                ]}
+                                              >
+                                                <Ionicons
+                                                  name={
+                                                    subjectExpanded ? 'chevron-up' : 'chevron-down'
                                                   }
-                                                  accessibilityRole="button"
-                                                  accessibilityLabel={`Manage personal notes for ${ec.course.code}`}
-                                                  style={({ pressed }) => [
-                                                    styles.inlineActionBtn,
-                                                    surface.pointerCursor,
-                                                    pressed && styles.pressedFade,
+                                                  size={15}
+                                                  color={surface.monoMute}
+                                                />
+                                              </Pressable>
+                                            </View>
+                                          </View>
+
+                                          {/* Level 3: Topics underneath expanded Subject */}
+                                          {subjectExpanded ? (
+                                            <View
+                                              style={[
+                                                styles.topicsList,
+                                                { borderLeftColor: surface.hairlineSep },
+                                              ]}
+                                            >
+                                              {subj.topics.length === 0 ? (
+                                                <Text
+                                                  style={[
+                                                    styles.emptyInline,
+                                                    { color: surface.monoMute },
                                                   ]}
                                                 >
-                                                  <Ionicons
-                                                    name="folder-open-outline"
-                                                    size={15}
-                                                    color={interactiveBlue}
-                                                  />
-                                                  <Text
-                                                    style={[
-                                                      styles.inlineActionText,
-                                                      { color: interactiveBlue },
-                                                    ]}
-                                                  >
-                                                    {noteCount > 0
-                                                      ? 'View Notes'
-                                                      : 'Manage Personal Notes'}
-                                                  </Text>
-                                                  <Ionicons
-                                                    name="arrow-forward"
-                                                    size={13}
-                                                    color={interactiveBlue}
-                                                  />
-                                                </Pressable>
-                                              </View>
+                                                  No published topics yet.
+                                                </Text>
+                                              ) : (
+                                                subj.topics.map((topic, tIdx) => {
+                                                  const isLastTopic =
+                                                    tIdx === subj.topics.length - 1;
+                                                  return (
+                                                    <Pressable
+                                                      key={topic.id}
+                                                      onPress={() =>
+                                                        router.push(
+                                                          `/courses/${subj.courseId}/topics/${topic.id}`
+                                                        )
+                                                      }
+                                                      accessibilityRole="button"
+                                                      accessibilityLabel={topic.title}
+                                                      style={({
+                                                        pressed,
+                                                        hovered,
+                                                      }: {
+                                                        pressed: boolean;
+                                                        hovered?: boolean;
+                                                      }) => [
+                                                        styles.topicRow,
+                                                        !isLastTopic && {
+                                                          borderBottomWidth: 1,
+                                                          borderBottomColor: surface.hairlineSep,
+                                                        },
+                                                        hovered && {
+                                                          backgroundColor: surface.isDark
+                                                            ? 'rgba(255,255,255,0.025)'
+                                                            : 'rgba(0,0,0,0.02)',
+                                                        },
+                                                        surface.pointerCursor,
+                                                        pressed && styles.pressedFade,
+                                                      ]}
+                                                    >
+                                                      <Text
+                                                        style={[
+                                                          styles.topicTitle,
+                                                          { color: surface.headingInk },
+                                                        ]}
+                                                      >
+                                                        {topic.title}
+                                                      </Text>
+                                                      <Ionicons
+                                                        name="chevron-forward"
+                                                        size={14}
+                                                        color={surface.monoMute}
+                                                      />
+                                                    </Pressable>
+                                                  );
+                                                })
+                                              )}
                                             </View>
                                           ) : null}
                                         </View>
@@ -1392,110 +1347,104 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   accordionGroup: {
-    gap: 0,
+    gap: 6,
   },
   institutionItem: {
-    paddingVertical: 4,
+    paddingBottom: 6,
   },
   institutionTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 10,
+    gap: 10,
+    paddingVertical: 8,
   },
-  institutionTriggerMain: {
+  institutionHeadingLeft: {
     flex: 1,
     minWidth: 0,
-    gap: 3,
-  },
-  institutionName: {
-    fontSize: 15,
-    fontWeight: '600',
-    letterSpacing: -0.15,
-  },
-  institutionMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
+    gap: 8,
   },
-  metaMuted: {
-    fontSize: 13,
+  institutionName: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    letterSpacing: -0.1,
+    flexShrink: 1,
   },
-  metaMono: {
-    fontSize: 12,
+  institutionCount: {
+    fontSize: 12.5,
+    fontWeight: '400',
   },
-  metaDot: {
-    fontSize: 12,
-  },
-  institutionBody: {
-    marginLeft: 4,
-    paddingLeft: 14,
-    borderLeftWidth: 1,
-    marginBottom: 8,
+  subjectsList: {
+    marginTop: 2,
   },
   emptyInline: {
     fontSize: 13.5,
     paddingVertical: 8,
   },
-  courseItem: {
-    paddingVertical: 4,
+  subjectItem: {
+    paddingVertical: 2,
   },
-  courseTrigger: {
+  subjectRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+  },
+  subjectTrigger: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
     paddingVertical: 10,
   },
-  courseTriggerMain: {
-    flex: 1,
-    minWidth: 0,
-    gap: 3,
-  },
-  courseTitleLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  courseCode: {
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-  courseTitle: {
-    fontSize: 14.5,
+  subjectTitle: {
+    fontSize: 15,
     fontWeight: '500',
+    lineHeight: 21,
     flexShrink: 1,
   },
-  courseDetails: {
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    gap: 10,
+  subjectRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+  },
+  subjectNotesBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subjectChevronBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topicsList: {
+    marginLeft: 15,
+    paddingLeft: 25,
+    borderLeftWidth: 1,
     marginBottom: 8,
   },
-  courseStatsLine: {
-    gap: 2,
-  },
-  notesRow: {
-    borderTopWidth: 1,
-    paddingTop: 10,
+  topicRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    flexWrap: 'wrap',
+    paddingVertical: 9,
+    paddingHorizontal: 6,
   },
-  notesInfoCluster: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  notesCountText: {
-    fontSize: 13,
-    fontWeight: '500',
+  topicTitle: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '400',
+    lineHeight: 20,
   },
   bodyText: {
     fontSize: 14,
