@@ -258,27 +258,19 @@ export function LandingExperience({ actor, studentAppUrl }: LandingExperiencePro
           </div>
         </RevealSection>
 
-        {/* ==================== SECTION 4: TWO PERSPECTIVES ==================== */}
-        <RevealSection
+        {/* ==================== SECTION 4: 3D PRODUCT SHOWCASE ==================== */}
+        <section
           id="perspectives"
-          className="border-t border-[var(--color-hairline)] bg-[var(--color-canvas)]"
+          className="scroll-mt-20 overflow-x-clip border-t border-[var(--color-hairline)] bg-[var(--color-canvas)]"
         >
           <div className="mx-auto max-w-[1200px] px-5 py-20 sm:px-6 sm:py-28">
-            <div className="max-w-[620px]">
-              <h2 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.03em] text-[var(--color-ink)] sm:text-[38px]">
-                Built for students and educators.
-              </h2>
-            </div>
-
-            <div className="mt-10">
-              <PerspectivesSection
-                isStaff={isStaff}
-                isStudent={isStudent}
-                studentAppUrl={studentAppUrl}
-              />
-            </div>
+            <PerspectivesSection
+              isStaff={isStaff}
+              isStudent={isStudent}
+              studentAppUrl={studentAppUrl}
+            />
           </div>
-        </RevealSection>
+        </section>
 
         {/* ==================== SECTION 5: FINAL CTA & FOOTER ==================== */}
         <RevealSection
