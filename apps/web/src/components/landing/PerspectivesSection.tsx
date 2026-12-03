@@ -10,7 +10,9 @@ import {
   CheckCircle2,
   GraduationCap,
   Mic,
+  RotateCcw,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   TrendingUp,
 } from 'lucide-react';
@@ -31,6 +33,20 @@ interface TiltState {
   px: number;
   py: number;
 }
+
+interface MotionConfig {
+  distance: number;
+  duration: number;
+  stagger: number;
+  blur: number;
+}
+
+const DEFAULT_MOTION_CONFIG: MotionConfig = {
+  distance: 64,
+  duration: 950,
+  stagger: 140,
+  blur: 4,
+};
 
 const ZERO_TILT: TiltState = { nx: 0, ny: 0, px: 50, py: 50 };
 
@@ -209,6 +225,24 @@ export function PerspectivesSection({
   const [canHover, setCanHover] = useState(false);
   const [hoveredCard, setHoveredCard] = useState<HoveredCard>(null);
   const [tilt, setTilt] = useState<TiltState>(ZERO_TILT);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [motionConfig, setMotionConfig] = useState<MotionConfig>(DEFAULT_MOTION_CONFIG);
+  const replayTimerRef = useRef<number>(0);
+
+  function triggerReplay() {
+    if (reducedMotion) return;
+    window.clearTimeout(replayTimerRef.current);
+    setHoveredCard(null);
+    setTilt(ZERO_TILT);
+    setHasEntered(false);
+    replayTimerRef.current = window.setTimeout(() => {
+      setHasEntered(true);
+    }, 60);
+  }
+
+  useEffect(() => {
+    return () => window.clearTimeout(replayTimerRef.current);
+  }, []);
 
   // Trigger scroll entrance once when section reaches viewport
   useEffect(() => {
@@ -276,7 +310,7 @@ export function PerspectivesSection({
   // Compute restrained, physically coherent 3D transforms for resting, entrance, and hover states
   const getEducatorTransform = () => {
     if (!isRevealed) {
-      return 'translate3d(-28px, 16px, 0px) rotateX(6deg) rotateY(-8deg) scale(0.92)';
+      return `translate3d(-12px, -${motionConfig.distance}px, 0px) rotateX(4deg) rotateY(-6deg) scale(0.93)`;
     }
     if (hoveredCard === 'educator' && interactiveActive) {
       const rx = 2 - tilt.ny * 4;
@@ -291,7 +325,7 @@ export function PerspectivesSection({
 
   const getStudentTransform = () => {
     if (!isRevealed) {
-      return 'translate3d(26px, 30px, 8px) rotateX(5deg) rotateY(-7deg) scale(0.94)';
+      return `translate3d(12px, ${motionConfig.distance}px, 8px) rotateX(3deg) rotateY(-5deg) scale(0.94)`;
     }
     if (hoveredCard === 'student' && interactiveActive) {
       const rx = 1.5 - tilt.ny * 4;
@@ -389,6 +423,124 @@ export function PerspectivesSection({
         </p>
 
         {renderActions()}
+
+        {/* Temporary compact motion tuning option */}
+        {!reducedMotion ? (
+          <div className="mt-5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setControlsOpen((o) => !o)}
+                aria-expanded={controlsOpen}
+                className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--color-hairline)] bg-[var(--color-canvas-elevated)] px-2.5 font-mono text-[11px] text-[var(--color-body)] transition-colors hover:border-[var(--color-hairline-strong)] hover:text-[var(--color-ink)]"
+              >
+                <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+                <span>Motion</span>
+              </button>
+              <button
+                type="button"
+                onClick={triggerReplay}
+                aria-label="Replay entrance"
+                className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--color-hairline)] bg-[var(--color-canvas-elevated)] px-2.5 font-mono text-[11px] text-[var(--color-body)] transition-colors hover:border-[var(--color-hairline-strong)] hover:text-[var(--color-ink)]"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>Replay</span>
+              </button>
+            </div>
+
+            {controlsOpen ? (
+              <div className="mt-2.5 grid max-w-[340px] gap-2.5 rounded-[12px] border border-[var(--color-hairline)] bg-[var(--color-canvas-elevated)] p-3.5 text-xs">
+                <label className="flex items-center justify-between gap-3">
+                  <span className="font-mono text-[11px] text-[var(--color-body)]">
+                    Distance ({motionConfig.distance}px)
+                  </span>
+                  <input
+                    type="range"
+                    min={16}
+                    max={140}
+                    step={4}
+                    value={motionConfig.distance}
+                    onChange={(e) =>
+                      setMotionConfig((c) => ({ ...c, distance: Number(e.target.value) }))
+                    }
+                    className="w-32 accent-[var(--color-ink)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3">
+                  <span className="font-mono text-[11px] text-[var(--color-body)]">
+                    Duration ({motionConfig.duration}ms)
+                  </span>
+                  <input
+                    type="range"
+                    min={350}
+                    max={1600}
+                    step={50}
+                    value={motionConfig.duration}
+                    onChange={(e) =>
+                      setMotionConfig((c) => ({ ...c, duration: Number(e.target.value) }))
+                    }
+                    className="w-32 accent-[var(--color-ink)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3">
+                  <span className="font-mono text-[11px] text-[var(--color-body)]">
+                    Stagger ({motionConfig.stagger}ms)
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    step={20}
+                    value={motionConfig.stagger}
+                    onChange={(e) =>
+                      setMotionConfig((c) => ({ ...c, stagger: Number(e.target.value) }))
+                    }
+                    className="w-32 accent-[var(--color-ink)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3">
+                  <span className="font-mono text-[11px] text-[var(--color-body)]">
+                    Fade blur ({motionConfig.blur}px)
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={10}
+                    step={1}
+                    value={motionConfig.blur}
+                    onChange={(e) =>
+                      setMotionConfig((c) => ({ ...c, blur: Number(e.target.value) }))
+                    }
+                    className="w-32 accent-[var(--color-ink)]"
+                  />
+                </label>
+
+                <div className="flex items-center justify-between border-t border-[var(--color-hairline)] pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMotionConfig(DEFAULT_MOTION_CONFIG);
+                    }}
+                    className="font-mono text-[11px] text-[var(--color-mute)] hover:text-[var(--color-ink)]"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={triggerReplay}
+                    className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[var(--color-primary)] px-2.5 text-[11px] font-medium text-[var(--color-on-primary)]"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    <span>Apply &amp; Replay</span>
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {/* Right Side: Overlapping 3D Application Interfaces (Desktop & Tablet) */}
@@ -421,11 +573,13 @@ export function PerspectivesSection({
             style={{
               transform: getEducatorTransform(),
               transformStyle: 'preserve-3d',
+              filter:
+                reducedMotion || isRevealed ? 'blur(0px)' : `blur(${motionConfig.blur}px)`,
               transition: reducedMotion
                 ? 'none'
                 : hoveredCard === 'educator'
-                ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 350ms ease, border-color 250ms ease, box-shadow 300ms ease'
-                : 'transform 650ms cubic-bezier(0.16, 1, 0.3, 1) 90ms, opacity 650ms ease 90ms, border-color 300ms ease, box-shadow 400ms ease',
+                ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 350ms ease, filter 250ms ease, border-color 250ms ease, box-shadow 300ms ease'
+                : `transform ${motionConfig.duration}ms cubic-bezier(0.16, 1, 0.3, 1), opacity ${motionConfig.duration}ms ease-out, filter ${motionConfig.duration}ms ease-out, border-color 300ms ease, box-shadow 400ms ease`,
               boxShadow: isDark
                 ? hoveredCard === 'educator'
                   ? '0 32px 68px -20px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.16)'
@@ -475,11 +629,13 @@ export function PerspectivesSection({
             style={{
               transform: getStudentTransform(),
               transformStyle: 'preserve-3d',
+              filter:
+                reducedMotion || isRevealed ? 'blur(0px)' : `blur(${motionConfig.blur}px)`,
               transition: reducedMotion
                 ? 'none'
                 : hoveredCard === 'student'
-                ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 350ms ease, border-color 250ms ease, box-shadow 300ms ease'
-                : 'transform 700ms cubic-bezier(0.16, 1, 0.3, 1) 200ms, opacity 700ms ease 200ms, border-color 300ms ease, box-shadow 400ms ease',
+                ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 350ms ease, filter 250ms ease, border-color 250ms ease, box-shadow 300ms ease'
+                : `transform ${motionConfig.duration}ms cubic-bezier(0.16, 1, 0.3, 1) ${motionConfig.stagger}ms, opacity ${motionConfig.duration}ms ease-out ${motionConfig.stagger}ms, filter ${motionConfig.duration}ms ease-out ${motionConfig.stagger}ms, border-color 300ms ease, box-shadow 400ms ease`,
               boxShadow: isDark
                 ? hoveredCard === 'student'
                   ? '0 38px 80px -20px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(255, 255, 255, 0.18)'
@@ -526,17 +682,37 @@ export function PerspectivesSection({
       {/* Mobile Vertical Composition (flat, readable, zero pointer tracking or 3D distortion) */}
       <div className="grid gap-5 md:hidden">
         <div
+          style={{
+            transform: isRevealed
+              ? 'translate3d(0, 0, 0)'
+              : `translate3d(0, -${Math.round(motionConfig.distance * 0.55)}px, 0)`,
+            filter:
+              reducedMotion || isRevealed ? 'blur(0px)' : `blur(${motionConfig.blur}px)`,
+            transition: reducedMotion
+              ? 'none'
+              : `transform ${motionConfig.duration}ms cubic-bezier(0.16, 1, 0.3, 1), opacity ${motionConfig.duration}ms ease-out, filter ${motionConfig.duration}ms ease-out`,
+          }}
           className={`rounded-[16px] border border-[var(--color-hairline)] bg-[var(--color-canvas-elevated)] p-5 ${
-            reducedMotion ? '' : 'transition-all duration-500 ease-out'
-          } ${isRevealed ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'}`}
+            isRevealed ? 'opacity-100' : 'opacity-0'
+          }`}
         >
           <StudentInterfacePreview innerParallax={{ x: 0, y: 0 }} />
         </div>
 
         <div
+          style={{
+            transform: isRevealed
+              ? 'translate3d(0, 0, 0)'
+              : `translate3d(0, ${Math.round(motionConfig.distance * 0.55)}px, 0)`,
+            filter:
+              reducedMotion || isRevealed ? 'blur(0px)' : `blur(${motionConfig.blur}px)`,
+            transition: reducedMotion
+              ? 'none'
+              : `transform ${motionConfig.duration}ms cubic-bezier(0.16, 1, 0.3, 1) ${motionConfig.stagger}ms, opacity ${motionConfig.duration}ms ease-out ${motionConfig.stagger}ms, filter ${motionConfig.duration}ms ease-out ${motionConfig.stagger}ms`,
+          }}
           className={`rounded-[16px] border border-[var(--color-hairline)] bg-[var(--color-canvas-elevated)] p-5 ${
-            reducedMotion ? '' : 'transition-all duration-500 ease-out delay-100'
-          } ${isRevealed ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'}`}
+            isRevealed ? 'opacity-100' : 'opacity-0'
+          }`}
         >
           <EducatorInterfacePreview innerParallax={{ x: 0, y: 0 }} />
         </div>
